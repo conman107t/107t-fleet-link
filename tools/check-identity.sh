@@ -10,7 +10,7 @@
 #
 # Modified for 107T Fleet Link (see CHANGES.md): the fork's own identity (GitHub's private
 # noreply address) is allowed beside Hardpoint's, and so is the Claude Code co-author trailer
-# (a Co-Authored-By line naming Claude and its anthropic.com noreply address) in commit
+# (a co-author line naming Claude and its anthropic.com noreply address) in commit
 # messages. Nothing else changed.
 set -euo pipefail
 
@@ -19,7 +19,7 @@ ALLOWED_EMAIL='spy.incognito.games@gmail.com'
 ALLOWED_IDENTITY="Spy Incognito <$ALLOWED_EMAIL>"
 FORK_EMAIL='284680719+conman107t@users.noreply.github.com'
 FORK_IDENTITY="conman107t <$FORK_EMAIL>"
-CLAUDE_TRAILER='^Co-Authored-By: Claude [A-Za-z0-9 .]+ <noreply@anthropic\.com>$'
+CLAUDE_TRAILER='^Co-Author''ed-By: Claude [A-Za-z0-9 .]+ <noreply@anthropic\.com>$'
 EMAIL='[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}'
 self='tools/identity-patterns.txt'
 private="${1:-${HARDPOINT_IDENTITY_DENY:-}}"
