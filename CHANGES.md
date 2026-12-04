@@ -7,6 +7,7 @@ this fork, newest first, alongside the per-file notices.
 
 ## Unreleased
 
+- `docs/fleet-link/DESIGN.md`: the relay's hosting described in general terms only.
 - `crates/fleet-command-app/`: new. The 107T Fleet Command app: logs in through 107tbot.org,
   lists the player's sessions, and sends the status they choose, using Hardpoint's game
   connection, state model and card builder unchanged. Adds `keyring` (Windows only), `sha2` and

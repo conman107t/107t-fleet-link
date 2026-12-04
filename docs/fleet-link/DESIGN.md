@@ -33,7 +33,7 @@ start for any activity, from a three-person mining run to a full op.
 ## 2. How the pieces fit
 
 ```text
- Player's gaming PC                    Home server PC (Windows 11)          Vercel
+ Player's gaming PC                    Relay server (self-hosted)           Vercel
  ┌──────────────────────┐              ┌───────────────────────┐            ┌────────────────────┐
  │ Star Citizen         │              │ Fleet relay           │            │ 107tbot.org        │
  │   telemetry API      │              │  - holds live cards   │            │  - Discord login   │
@@ -41,9 +41,9 @@ start for any activity, from a three-person mining run to a full op.
  │        │ gRPC        │              │  - checks tokens      │  (browser) │  - settings        │
  │        ▼             │     wss      │  - syncs the layout   │            │  - issues tokens   │
  │ 107T Fleet Link app ─┼─────────────►│                       │            │                    │
- │  (tray, Windows)     │  via the     └──────────┬────────────┘            └─────────┬──────────┘
- └──────────────────────┘  public IP              │ sessions, groups, layout          │ roles
-                           tunnel                 ▼                                   ▼
+ │  (tray, Windows)     │  through     └──────────┬────────────┘            └─────────┬──────────┘
+ └──────────────────────┘  Cloudflare             │ sessions, groups, layout          │ roles
+                                                  ▼                                   ▼
                                            Turso (the bot's DB)               Discord API
 ```
 
@@ -51,7 +51,7 @@ start for any activity, from a three-person mining run to a full op.
   frame. WebSocket works through any firewall that allows web traffic, unlike CIC's raw TCP port.
 - **Website**: the existing Next.js site on Vercel. It never holds a live connection itself; it
   checks who you are and hands out short-lived tokens for the relay.
-- **Relay**: one Rust program on the home server, reusing Hardpoint's card, consent and roll-up
+- **Relay**: one Rust program on a self-hosted server, reusing Hardpoint's card, consent and roll-up
   code (`fleet-proto`) so the app and relay agree on the card format.
 - **Database**: the bot's Turso database, new `fleet_*` tables (section 7). Cards are never stored.
 
@@ -184,16 +184,15 @@ storage, and can be revoked from the website ("sign out everywhere").
 
 ## 9. Hosting the relay
 
-On the home server PC (Windows 11) that already runs the Satisfactory server through a GetPublicIP
-tunnel, which today forwards only the Satisfactory ports.
+On a self-hosted server, reached only through Cloudflare.
 
-- Runs as a Windows service under a low-privilege account; uses little memory and CPU.
-- One more port forwarded for the relay, and allowed in Windows Firewall for the relay only.
-- A DNS name such as `fleet.107tbot.org`. **107tbot.org's DNS is on Cloudflare (checked 3 Dec
-  2026)**, so the record can go through Cloudflare's proxy, which gives TLS and hides the home IP.
-  The relay's port must be one Cloudflare proxies (for example 443 or 8443).
+- Runs as a background service under a low-privilege account; uses little memory and CPU.
+- One port opened for the relay, and allowed in the firewall for the relay only.
+- A DNS name such as `fleet.107tbot.org` through Cloudflare's proxy, which gives TLS and keeps the
+  server's own address private. The relay's port must be one Cloudflare proxies (for example 443
+  or 8443).
 - The relay needs: the token-checking public key, and a Turso token for the `fleet_*` tables.
-- Keep Windows Update's active hours over usual op times.
+- Keep the server's update restarts away from usual op times.
 
 ## 10. Build order
 
@@ -212,7 +211,7 @@ Everything up to step 5 can be built and tested on the Mac with simulated player
    Login, session pick, what-I-send and sending work end to end on the Mac. Its control page opens
    in the player's browser for now; the native window, tray icon and release build come next.
 5. **End-to-end on the Mac**: board in a browser, simulated app players, relay locally.
-6. **On the home server**: install the relay, DNS, the port; test with the org.
+6. **On the relay server**: install the relay, DNS, the port; test with the org.
 7. **Live game test** when you and a friend can play, on 4.x, and again on 5.0.
 
 ## 11. Open questions
