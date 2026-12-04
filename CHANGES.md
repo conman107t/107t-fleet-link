@@ -7,6 +7,11 @@ this fork, newest first, alongside the per-file notices.
 
 ## Unreleased
 
+- `tools/sim-telemetry/`: new. Generates simulated telemetry recordings (flight, combat,
+  downed/dead/respawn, each for 5.0 and 4.x) and validates any recording against the schema.
+- `.gitignore`: ignore the generated recordings in `tools/sim-telemetry/recordings/`.
+- `tools/check-identity.sh`: also allow the fork's own identity (GitHub's private noreply
+  address) and the Claude Code co-author trailer in commit messages.
 - `NOTICE`: added the 107T Fleet Link notice above the original Hardpoint notice, which is kept
   unchanged.
 - `README.md`: added a fork notice at the top.
