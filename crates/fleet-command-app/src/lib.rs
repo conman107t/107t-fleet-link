@@ -7,10 +7,12 @@
 //! never holds a Discord secret. The player drives it from a small page served on 127.0.0.1.
 
 pub mod app;
+pub mod instance;
 pub mod login;
 pub mod sender;
 pub mod settings;
 pub mod site;
+pub mod start;
 pub mod ui;
 pub mod vault;
 

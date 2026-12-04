@@ -5,10 +5,11 @@ The 107T Fleet Command app (`fleet-command` binary). It reads Star Citizen's loc
 sends the player's chosen status to the fleet session they join on 107tbot.org. The design is in
 [`docs/fleet-link/DESIGN.md`](../../docs/fleet-link/DESIGN.md).
 
-Status: build step 4, first part. Login, session pick, what-I-send and sending all work and are
-tested end to end on a Mac with a recording. Still to come: a native window and tray icon on
-Windows (today the control page opens in the player's browser), the exe's name, icon and version
-information, and a release build in GitHub Actions.
+Status: build step 4, second part. Login, session pick, what-I-send and sending all work and are
+tested end to end on a Mac with a recording. On Windows the app has its own window (WebView2) with
+the 107T icon and a tray icon; closing the window keeps it sending, and Quit in the tray stops it.
+Elsewhere the control page opens in the browser (for development). Still to come: a release build
+in GitHub Actions.
 
 ## What it reuses from Hardpoint, unchanged
 
@@ -28,6 +29,9 @@ information, and a release build in GitHub Actions.
 | `app` | Shared state, and building the player's card |
 | `sender` | The relay connection: a card each second, token renewal, reconnecting |
 | `ui` | The control page on 127.0.0.1, and the login callback |
+| `start` | Options, and starting everything above |
+| `instance` | One app at a time; a second launch shows the first one's window |
+| `gui` (in the binary, Windows only) | The window, the tray icon and error dialogs |
 
 ## Safety
 
@@ -49,6 +53,9 @@ information, and a release build in GitHub Actions.
 ```bash
 cargo run -p fleet-command-app -- --site http://localhost:3000 --replay tools/sim-telemetry/recordings/combat.jsonl
 ```
+
+On Windows `cargo run` opens the app's window; elsewhere the page opens in the browser. The log
+and settings are in `%APPDATA%\107T Fleet Command\`.
 
 Options: `--site` (or `FC_SITE`, default `https://www.107tbot.org`), `--replay <file.jsonl>`
 instead of the game, `--port` for the control page, `--no-browser` to print its address.

@@ -47,6 +47,7 @@
   <small id="version"></small>
 </header>
 <main>
+  <p class="note" id="tray-hint" hidden style="margin-top:0">Closing this window keeps 107T Fleet Command running in the tray (by the clock), still sending. To stop, right-click the tray icon and choose Quit.</p>
   <section>
     <h2>Game</h2>
     <div class="row"><span id="game-dot" class="dot"></span><span id="game-text">Checking…</span></div>
@@ -99,10 +100,17 @@
 <script>
 "use strict";
 // The page key comes in the address after "#", which is never sent over the network.
-const fromHash = new URLSearchParams(location.hash.slice(1)).get("k");
-if (fromHash) { sessionStorage.setItem("fleet-key", fromHash); history.replaceState(null, "", "/"); }
+const hash = new URLSearchParams(location.hash.slice(1));
+const fromHash = hash.get("k");
+if (fromHash) {
+  sessionStorage.setItem("fleet-key", fromHash);
+  // "w=1": the page is in the app's own window, which hides to the tray when closed.
+  if (hash.get("w") === "1") sessionStorage.setItem("fleet-window", "1");
+  history.replaceState(null, "", "/");
+}
 const KEY = sessionStorage.getItem("fleet-key") || "";
 const $ = (id) => document.getElementById(id);
+if (sessionStorage.getItem("fleet-window") === "1") $("tray-hint").hidden = false;
 
 async function api(path, body) {
   const res = await fetch("/api" + path, {

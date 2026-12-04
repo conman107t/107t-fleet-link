@@ -7,6 +7,20 @@ this fork, newest first, alongside the per-file notices.
 
 ## Unreleased
 
+- `crates/fleet-command-app/`: the app's own window on Windows (`src/gui.rs`, new): the control
+  page in a WebView2 window, a tray icon (Open, Quit), closing hides to the tray, error dialogs,
+  and a log file. Adds `tao`, `wry`, `tray-icon`, `rfd` and `png` (Windows only, the same versions
+  as Hardpoint's app) and `embed-resource` (build); `Cargo.lock` updated to match. `getrandom`
+  now has its `std` feature.
+- `crates/fleet-command-app/src/instance.rs`: copied from `crates/sc-app/src/instance.rs` and
+  changed (lock and address file names, the app's name in the error). One app at a time.
+- `crates/fleet-command-app/build.rs`: adapted from `crates/sc-app/build.rs`: the exe's icon and
+  version information name 107T Fleet Command.
+- `crates/fleet-command-app/assets/`: new. The 107T icon (from the bot's emblem) as `.ico` and PNG.
+- `crates/fleet-command-app/src/start.rs`: new; starting the app, moved out of `main.rs`.
+- `crates/fleet-command-app/ui/index.html`: in the app's window, a note that closing it keeps the
+  app running in the tray.
+
 - `docs/fleet-link/DESIGN.md`: the relay's hosting described in general terms only.
 - `crates/fleet-command-app/`: new. The 107T Fleet Command app: logs in through 107tbot.org,
   lists the player's sessions, and sends the status they choose, using Hardpoint's game
