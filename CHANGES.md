@@ -7,6 +7,7 @@ this fork, newest first, alongside the per-file notices.
 
 ## Unreleased
 
+- `docs/fleet-link/DESIGN.md`: new. The version 1 design for 107T Fleet Command.
 - `tools/sim-telemetry/`: new. Generates simulated telemetry recordings (flight, combat,
   downed/dead/respawn, each for 5.0 and 4.x) and validates any recording against the schema.
 - `.gitignore`: ignore the generated recordings in `tools/sim-telemetry/recordings/`.
