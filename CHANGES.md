@@ -7,6 +7,9 @@ this fork, newest first, alongside the per-file notices.
 
 ## Unreleased
 
+- `.github/workflows/release.yml`: also builds `fleet-command-relay.exe`, the relay, for hosting
+  it on a Windows server, with its checksum and build provenance.
+
 - `deny.toml`: ignores RUSTSEC-2026-0620 (curve25519-dalek's AVX-512 backend, used in 4.x only
   with a nightly compiler; our builds use stable), with the reason written beside it.
 - `Cargo.lock`: `pin-project-lite` 0.2.18 (yanked) updated to 0.2.19.
