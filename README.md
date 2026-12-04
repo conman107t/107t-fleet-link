@@ -1,3 +1,8 @@
+> **107T Fleet Link** is a fork of [Hardpoint](https://github.com/SpyIncognito/cic-hardpoint) by Spy
+> Incognito Games, under the Apache License, Version 2.0. It is not affiliated with or endorsed by
+> Spy Incognito Games or Cloud Imperium Games. See [NOTICE](NOTICE) and [CHANGES.md](CHANGES.md).
+> The rest of this README is Hardpoint's original text and will be updated as the fork changes.
+
 # Hardpoint
 
 Your ship's status on your own screens, and your fleet's status beside it, for Star Citizen on

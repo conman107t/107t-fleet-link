@@ -1,3 +1,16 @@
+107T Fleet Link
+Copyright 2026 conman107t
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+107T Fleet Link is a modified version of Hardpoint by Spy Incognito Games
+(https://github.com/SpyIncognito/cic-hardpoint), forked at Hardpoint v0.1.1.
+It is not affiliated with or endorsed by Spy Incognito Games, nor by Cloud Imperium Games.
+Files changed from the original are marked as modified in their headers or listed in CHANGES.md.
+
+The original Hardpoint NOTICE follows, unchanged.
+
+----------------------------------------------------------------------
+
 Hardpoint
 Copyright 2026 Spy Incognito Games
 Licensed under the Apache License, Version 2.0 (see LICENSE).
