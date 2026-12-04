@@ -1,0 +1,490 @@
+// 107T Fleet Link: new file, not part of the original Hardpoint.
+//! The live sessions: who is connected, the latest card of each member, and the shared layout.
+//!
+//! Cards are kept in memory only and dropped when nobody is left connected to the session. Every
+//! layout change is checked here against the session's organizers before it is saved and sent
+//! (design, section 8, rule 4).
+
+use std::collections::{BTreeMap, HashMap};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use fleet_proto::Card;
+use tokio::sync::mpsc;
+
+use crate::protocol::{ClientMsg, Layout, MemberView, ServerMsg, SessionInfo, You};
+use crate::store::{Group, SessionData, SessionKey, Store};
+use crate::token::{Claims, ClientKind, is_snowflake};
+
+/// Columns on the board's grid.
+pub const GRID_COLUMNS: u16 = 24;
+pub const MAX_ROWS: u16 = 400;
+pub const MAX_GROUP_ROWS: u16 = 60;
+pub const MAX_GROUPS: usize = 40;
+pub const MAX_GROUP_NAME: usize = 40;
+/// Messages queued for one connection before it counts as too slow and is dropped.
+pub const QUEUE: usize = 256;
+
+#[derive(Debug)]
+pub enum Out {
+    Msg(ServerMsg),
+    Close,
+}
+
+struct Conn {
+    user: String,
+    kind: ClientKind,
+    tx: mpsc::Sender<Out>,
+}
+
+struct Live {
+    data: SessionData,
+    conns: HashMap<u64, Conn>,
+    /// Latest card per member, in memory only.
+    cards: HashMap<String, Card>,
+    /// Display names of everyone who connected.
+    names: BTreeMap<String, String>,
+}
+
+impl Live {
+    fn layout(&self) -> Layout {
+        Layout {
+            groups: self.data.groups.clone(),
+            assignments: self.data.assignments.clone(),
+            organizers: self.data.organizers.clone(),
+        }
+    }
+
+    fn you(&self, user: &str) -> You {
+        You {
+            member: user.to_owned(),
+            organizer: self.data.organizers.contains(user),
+        }
+    }
+
+    fn app_connected(&self, user: &str) -> bool {
+        self.conns
+            .values()
+            .any(|c| c.user == user && c.kind == ClientKind::App)
+    }
+
+    fn member_view(&self, user: &str) -> MemberView {
+        MemberView {
+            member: user.to_owned(),
+            name: self
+                .names
+                .get(user)
+                .cloned()
+                .unwrap_or_else(|| user.to_owned()),
+            connected: self.app_connected(user),
+        }
+    }
+
+    fn members(&self) -> Vec<MemberView> {
+        let mut users: Vec<&String> = self
+            .names
+            .keys()
+            .chain(self.data.assignments.keys())
+            .collect();
+        users.sort();
+        users.dedup();
+        users.into_iter().map(|u| self.member_view(u)).collect()
+    }
+
+    /// Sends to every connection; one that cannot keep up is dropped.
+    fn broadcast(&mut self, make: impl Fn(&Conn) -> ServerMsg) {
+        let mut slow = Vec::new();
+        for (id, conn) in &self.conns {
+            if conn.tx.try_send(Out::Msg(make(conn))).is_err() {
+                slow.push(*id);
+            }
+        }
+        for id in slow {
+            self.conns.remove(&id);
+        }
+    }
+}
+
+pub struct Joined {
+    pub conn: u64,
+    pub rx: mpsc::Receiver<Out>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum JoinRefused {
+    /// No such session for this server: the relay says nothing and closes.
+    Unknown,
+    /// The session has ended.
+    Ended,
+}
+
+/// What the connection does after a message.
+#[derive(Debug, PartialEq, Eq)]
+pub enum After {
+    Continue,
+    Close,
+}
+
+pub struct Hub {
+    store: Arc<dyn Store>,
+    live: Mutex<HashMap<SessionKey, Live>>,
+    next_conn: AtomicU64,
+}
+
+impl Hub {
+    pub fn new(store: Arc<dyn Store>) -> Self {
+        Self {
+            store,
+            live: Mutex::new(HashMap::new()),
+            next_conn: AtomicU64::new(1),
+        }
+    }
+
+    fn lock(&self) -> MutexGuard<'_, HashMap<SessionKey, Live>> {
+        self.live.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Adds a connection whose token checked out. Sends `welcome` and `snapshot` to it.
+    pub fn join(&self, claims: &Claims) -> Result<Joined, JoinRefused> {
+        let key = SessionKey::new(&claims.guild, &claims.session);
+        let mut live = self.lock();
+        if !live.contains_key(&key) {
+            let data = self.store.load(&key).ok_or(JoinRefused::Unknown)?;
+            live.insert(
+                key.clone(),
+                Live {
+                    data,
+                    conns: HashMap::new(),
+                    cards: HashMap::new(),
+                    names: BTreeMap::new(),
+                },
+            );
+        }
+        let session = live.get_mut(&key).expect("just inserted");
+        if session.data.ended {
+            if session.conns.is_empty() {
+                live.remove(&key);
+            }
+            return Err(JoinRefused::Ended);
+        }
+        let (tx, rx) = mpsc::channel(QUEUE);
+        let conn = self.next_conn.fetch_add(1, Ordering::Relaxed);
+        session
+            .names
+            .insert(claims.sub.clone(), claims.name.clone());
+        let welcome = ServerMsg::Welcome {
+            session: SessionInfo {
+                id: session.data.id.clone(),
+                name: session.data.name.clone(),
+            },
+            you: session.you(&claims.sub),
+            expires: claims.exp,
+        };
+        let mut cards: Vec<Card> = session.cards.values().cloned().collect();
+        cards.sort_by(|a, b| a.member.cmp(&b.member));
+        let snapshot = ServerMsg::Snapshot {
+            layout: session.layout(),
+            members: session.members(),
+            cards,
+        };
+        // The queue is new and empty, so these fit.
+        let _ = tx.try_send(Out::Msg(welcome));
+        let _ = tx.try_send(Out::Msg(snapshot));
+        session.conns.insert(
+            conn,
+            Conn {
+                user: claims.sub.clone(),
+                kind: claims.client,
+                tx,
+            },
+        );
+        if claims.client == ClientKind::App {
+            let view = session.member_view(&claims.sub);
+            session.broadcast(|_| ServerMsg::Presence {
+                member: view.clone(),
+            });
+        }
+        Ok(Joined { conn, rx })
+    }
+
+    /// Removes a connection. The last one out drops the session's cards from memory.
+    pub fn leave(&self, claims: &Claims, conn: u64) {
+        let key = SessionKey::new(&claims.guild, &claims.session);
+        let mut live = self.lock();
+        let Some(session) = live.get_mut(&key) else {
+            return;
+        };
+        if session.conns.remove(&conn).is_none() {
+            return;
+        }
+        if session.conns.is_empty() {
+            live.remove(&key);
+            return;
+        }
+        if claims.client == ClientKind::App && !session.app_connected(&claims.sub) {
+            let view = session.member_view(&claims.sub);
+            session.broadcast(|_| ServerMsg::Presence {
+                member: view.clone(),
+            });
+        }
+    }
+
+    /// Handles one message from a joined connection (not `auth` or `renew`, which the connection
+    /// handles itself).
+    pub fn handle(&self, claims: &Claims, conn: u64, msg: ClientMsg) -> After {
+        let key = SessionKey::new(&claims.guild, &claims.session);
+        let mut live = self.lock();
+        let Some(session) = live.get_mut(&key) else {
+            return After::Close;
+        };
+        let Some(me) = session.conns.get(&conn) else {
+            return After::Close;
+        };
+        let reply = me.tx.clone();
+        let refuse = |reason: &str| {
+            let _ = reply.try_send(Out::Msg(ServerMsg::Refused {
+                reason: reason.to_owned(),
+            }));
+            After::Continue
+        };
+        let user = claims.sub.as_str();
+        match msg {
+            ClientMsg::Auth { .. } | ClientMsg::Renew { .. } => After::Close,
+            ClientMsg::Bye => After::Close,
+            ClientMsg::Card { mut card } => {
+                if claims.client != ClientKind::App {
+                    return refuse("only the app sends cards");
+                }
+                if card.ship_unit().is_some() {
+                    return refuse("ship cards are not accepted");
+                }
+                card.member = claims.sub.clone();
+                card.handle = claims.name.clone();
+                if card.check().is_err() {
+                    return refuse("card does not check out");
+                }
+                session.cards.insert(claims.sub.clone(), card.clone());
+                let from = conn;
+                session.broadcast_except(from, &card);
+                After::Continue
+            }
+            layout_change => {
+                if claims.client != ClientKind::Board {
+                    return refuse("layout changes come from the board");
+                }
+                if !session.data.organizers.contains(user) {
+                    return refuse("only organizers can change the layout");
+                }
+                if let ClientMsg::EndSession = layout_change {
+                    session.data.ended = true;
+                    self.store.save(&session.data);
+                    for conn in session.conns.values() {
+                        let _ = conn.tx.try_send(Out::Msg(ServerMsg::Ended));
+                        let _ = conn.tx.try_send(Out::Close);
+                    }
+                    live.remove(&key);
+                    return After::Close;
+                }
+                match apply(&mut session.data, layout_change) {
+                    Ok(()) => {
+                        self.store.save(&session.data);
+                        let layout = session.layout();
+                        let organizers = session.data.organizers.clone();
+                        session.broadcast(|c| ServerMsg::Layout {
+                            layout: layout.clone(),
+                            you: You {
+                                member: c.user.clone(),
+                                organizer: organizers.contains(&c.user),
+                            },
+                        });
+                        After::Continue
+                    }
+                    Err(reason) => refuse(reason),
+                }
+            }
+        }
+    }
+
+    /// The nightly clear: every session with nobody connected is deleted (design, section 4).
+    /// Returns how many were deleted.
+    pub fn nightly_clear(&self) -> usize {
+        let mut live = self.lock();
+        let mut cleared = 0;
+        for key in self.store.list() {
+            let busy = live.get(&key).is_some_and(|s| !s.conns.is_empty());
+            if !busy {
+                live.remove(&key);
+                self.store.delete(&key);
+                cleared += 1;
+            }
+        }
+        cleared
+    }
+
+    /// Queues one message for one connection.
+    pub fn send_to(&self, claims: &Claims, conn: u64, msg: ServerMsg) {
+        let key = SessionKey::new(&claims.guild, &claims.session);
+        if let Some(c) = self.lock().get(&key).and_then(|s| s.conns.get(&conn)) {
+            let _ = c.tx.try_send(Out::Msg(msg));
+        }
+    }
+
+    /// How many connections a session has, for tests and health checks.
+    pub fn connections(&self, key: &SessionKey) -> usize {
+        self.lock().get(key).map_or(0, |s| s.conns.len())
+    }
+}
+
+impl Live {
+    fn broadcast_except(&mut self, from: u64, card: &Card) {
+        let mut slow = Vec::new();
+        for (id, conn) in &self.conns {
+            if *id != from
+                && conn
+                    .tx
+                    .try_send(Out::Msg(ServerMsg::Card { card: card.clone() }))
+                    .is_err()
+            {
+                slow.push(*id);
+            }
+        }
+        for id in slow {
+            self.conns.remove(&id);
+        }
+    }
+}
+
+fn check_name(name: &str) -> Result<String, &'static str> {
+    let name = name.trim();
+    if name.is_empty()
+        || name.chars().count() > MAX_GROUP_NAME
+        || name.chars().any(char::is_control)
+    {
+        return Err("group names are 1 to 40 characters");
+    }
+    Ok(name.to_owned())
+}
+
+fn check_box(x: u16, y: u16, w: u16, h: u16) -> Result<(), &'static str> {
+    if w == 0
+        || h == 0
+        || h > MAX_GROUP_ROWS
+        || u32::from(x) + u32::from(w) > u32::from(GRID_COLUMNS)
+        || y >= MAX_ROWS
+    {
+        return Err("the group does not fit the grid");
+    }
+    Ok(())
+}
+
+/// Applies an organizer's layout change, or says why not.
+fn apply(data: &mut SessionData, change: ClientMsg) -> Result<(), &'static str> {
+    match change {
+        ClientMsg::AddGroup {
+            name,
+            parent,
+            x,
+            y,
+            w,
+            h,
+        } => {
+            if data.groups.len() >= MAX_GROUPS {
+                return Err("too many groups");
+            }
+            let name = check_name(&name)?;
+            check_box(x, y, w, h)?;
+            if let Some(parent) = &parent {
+                let p = data
+                    .groups
+                    .iter()
+                    .find(|g| &g.id == parent)
+                    .ok_or("no such parent group")?;
+                if p.parent.is_some() {
+                    return Err("groups go one level deep");
+                }
+            }
+            let id = format!("g{}", data.next_group);
+            data.next_group += 1;
+            data.groups.push(Group {
+                id,
+                name,
+                parent,
+                x,
+                y,
+                w,
+                h,
+            });
+            Ok(())
+        }
+        ClientMsg::UpdateGroup {
+            id,
+            name,
+            x,
+            y,
+            w,
+            h,
+        } => {
+            let name = name.as_deref().map(check_name).transpose()?;
+            let g = data
+                .groups
+                .iter_mut()
+                .find(|g| g.id == id)
+                .ok_or("no such group")?;
+            let (nx, ny, nw, nh) = (
+                x.unwrap_or(g.x),
+                y.unwrap_or(g.y),
+                w.unwrap_or(g.w),
+                h.unwrap_or(g.h),
+            );
+            check_box(nx, ny, nw, nh)?;
+            (g.x, g.y, g.w, g.h) = (nx, ny, nw, nh);
+            if let Some(name) = name {
+                g.name = name;
+            }
+            Ok(())
+        }
+        ClientMsg::RemoveGroup { id } => {
+            if !data.groups.iter().any(|g| g.id == id) {
+                return Err("no such group");
+            }
+            let gone: Vec<String> = data
+                .groups
+                .iter()
+                .filter(|g| g.id == id || g.parent.as_deref() == Some(id.as_str()))
+                .map(|g| g.id.clone())
+                .collect();
+            data.groups.retain(|g| !gone.contains(&g.id));
+            data.assignments.retain(|_, g| !gone.contains(g));
+            Ok(())
+        }
+        ClientMsg::Assign { member, group } => {
+            if !is_snowflake(&member) {
+                return Err("not a member id");
+            }
+            match group {
+                None => {
+                    data.assignments.remove(&member);
+                }
+                Some(group) => {
+                    if !data.groups.iter().any(|g| g.id == group) {
+                        return Err("no such group");
+                    }
+                    data.assignments.insert(member, group);
+                }
+            }
+            Ok(())
+        }
+        ClientMsg::Promote { member } => {
+            if !is_snowflake(&member) {
+                return Err("not a member id");
+            }
+            data.organizers.insert(member);
+            Ok(())
+        }
+        ClientMsg::Auth { .. }
+        | ClientMsg::Renew { .. }
+        | ClientMsg::Card { .. }
+        | ClientMsg::EndSession
+        | ClientMsg::Bye => Err("not a layout change"),
+    }
+}

@@ -7,6 +7,9 @@ this fork, newest first, alongside the per-file notices.
 
 ## Unreleased
 
+- `crates/fleet-command-relay/`: new. The Fleet Command relay core: tokens, sessions, cards,
+  the shared layout, renewal, the nightly clear, and end-to-end security tests.
+- `Cargo.toml`: the new crate added to the workspace members; `Cargo.lock` updated to match.
 - `docs/fleet-link/DESIGN.md`: new. The version 1 design for 107T Fleet Command.
 - `tools/sim-telemetry/`: new. Generates simulated telemetry recordings (flight, combat,
   downed/dead/respawn, each for 5.0 and 4.x) and validates any recording against the schema.
