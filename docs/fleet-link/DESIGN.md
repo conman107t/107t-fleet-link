@@ -207,6 +207,10 @@ Everything up to step 5 can be built and tested on the Mac with simulated player
    alerts.
 4. **The app**: strip Hardpoint down to telemetry, the card builder and consent; add the website
    login, the session list and a tray icon; rename everything visible to 107T Fleet Link.
+   *First part done (4 Dec 2026):* a new crate, `fleet-command-app`, reuses Hardpoint's game
+   connection, state model and card builder unchanged (Hardpoint's own app is left as it is).
+   Login, session pick, what-I-send and sending work end to end on the Mac. Its control page opens
+   in the player's browser for now; the native window, tray icon and release build come next.
 5. **End-to-end on the Mac**: board in a browser, simulated app players, relay locally.
 6. **On the home server**: install the relay, DNS, the port; test with the org.
 7. **Live game test** when you and a friend can play, on 4.x, and again on 5.0.

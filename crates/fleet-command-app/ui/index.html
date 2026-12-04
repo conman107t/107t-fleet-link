@@ -1,0 +1,245 @@
+<!doctype html>
+<!-- 107T Fleet Link: new file, not part of the original Hardpoint. The app's control page. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>107T Fleet Command</title>
+<style>
+  :root { --bg:#14161b; --card:#1b1e24; --border:#353a44; --fg:#e6e3da; --muted:#9a978e; --primary:#f2a93b; --ok:#34d399; --warn:#fbbf24; --bad:#f87171; --info:#5bc0c9; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:14px/1.45 system-ui, "Segoe UI", sans-serif; }
+  header { border-bottom:1px solid var(--border); padding:14px 22px; display:flex; align-items:center; justify-content:space-between; }
+  header h1 { margin:0; font:600 13px ui-monospace, Consolas, monospace; letter-spacing:.3em; text-transform:uppercase; color:var(--primary); }
+  header small { color:var(--muted); font-family:ui-monospace, Consolas, monospace; }
+  main { max-width:880px; margin:0 auto; padding:20px 22px 40px; display:grid; gap:16px; grid-template-columns:1fr 1fr; }
+  section { background:var(--card); border:1px solid var(--border); padding:16px; }
+  section.wide { grid-column:1 / -1; }
+  h2 { margin:0 0 12px; font:600 11px ui-monospace, Consolas, monospace; letter-spacing:.25em; text-transform:uppercase; display:flex; gap:8px; align-items:center; }
+  h2::before { content:""; width:4px; height:12px; background:var(--primary); }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .muted { color:var(--muted); }
+  .dot { width:9px; height:9px; border-radius:50%; display:inline-block; background:var(--muted); }
+  .dot.live { background:var(--ok); } .dot.wait { background:var(--warn); } .dot.bad { background:var(--bad); }
+  button { font:600 11px ui-monospace, Consolas, monospace; letter-spacing:.15em; text-transform:uppercase; padding:8px 14px; border:1px solid var(--border); background:transparent; color:var(--fg); cursor:pointer; }
+  button.primary { background:var(--primary); border-color:var(--primary); color:#1b1408; }
+  button.danger { border-color:#7f2f2f; color:var(--bad); }
+  button:disabled { opacity:.5; cursor:default; }
+  select { background:#23262d; color:var(--fg); border:1px solid var(--border); padding:7px; font:inherit; min-width:200px; }
+  ul.sessions { list-style:none; margin:10px 0 0; padding:0; border:1px solid var(--border); }
+  ul.sessions li { display:flex; justify-content:space-between; align-items:center; padding:8px 10px; border-top:1px solid var(--border); }
+  ul.sessions li:first-child { border-top:0; }
+  .fields { display:grid; grid-template-columns:1fr 1fr; gap:4px 18px; }
+  .fields h3 { grid-column:1 / -1; margin:10px 0 2px; font:600 10px ui-monospace, Consolas, monospace; letter-spacing:.2em; color:var(--muted); text-transform:uppercase; }
+  label { display:flex; gap:8px; align-items:center; cursor:pointer; }
+  table { width:100%; border-collapse:collapse; font:12px ui-monospace, Consolas, monospace; }
+  td { padding:3px 0; border-top:1px solid #262a31; }
+  td:last-child { text-align:right; }
+  .ok { color:var(--ok); } .warn { color:var(--warn); } .bad { color:var(--bad); } .info { color:var(--fg); } .off, .unknown { color:var(--muted); }
+  .note { margin-top:10px; font-size:12px; color:var(--muted); }
+  .error { color:var(--bad); margin-top:8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>107T Fleet Command</h1>
+  <small id="version"></small>
+</header>
+<main>
+  <section>
+    <h2>Game</h2>
+    <div class="row"><span id="game-dot" class="dot"></span><span id="game-text">Checking…</span></div>
+    <p class="note">The game must have telemetry turned on. Nothing is sent until you join a session.</p>
+  </section>
+
+  <section>
+    <h2>Discord</h2>
+    <div id="signed-out">
+      <p class="muted" style="margin-top:0">Log in through 107tbot.org with your Discord account.</p>
+      <button class="primary" id="login">Log in</button>
+      <p class="note" id="login-wait" hidden>Finish in your browser, then come back here.</p>
+    </div>
+    <div id="signed-in" hidden>
+      <p style="margin-top:0">Logged in as <strong id="who"></strong></p>
+      <p class="note" style="margin-top:0" id="until"></p>
+      <button id="logout">Log out</button>
+    </div>
+  </section>
+
+  <section class="wide" id="session-box" hidden>
+    <h2>Session</h2>
+    <div id="joined" hidden>
+      <div class="row"><span id="link-dot" class="dot"></span><span id="link-text"></span></div>
+      <div class="row" style="margin-top:10px"><button class="danger" id="leave">Leave session</button></div>
+    </div>
+    <div id="picker">
+      <div class="row">
+        <select id="server"><option value="">Choose a server…</option></select>
+        <button id="refresh">Refresh</button>
+      </div>
+      <ul class="sessions" id="sessions" hidden></ul>
+      <p class="note" id="no-sessions" hidden>No open sessions in this server. An organizer starts one on 107tbot.org.</p>
+    </div>
+    <p class="error" id="session-error" hidden></p>
+  </section>
+
+  <section>
+    <h2>What I send</h2>
+    <div class="fields" id="fields"></div>
+    <p class="note">Turned-off items never leave this computer. Changes apply straight away.</p>
+  </section>
+
+  <section>
+    <h2>My card right now</h2>
+    <table id="card"></table>
+    <p class="note" id="card-note"></p>
+  </section>
+</main>
+<script>
+"use strict";
+// The page key comes in the address after "#", which is never sent over the network.
+const fromHash = new URLSearchParams(location.hash.slice(1)).get("k");
+if (fromHash) { sessionStorage.setItem("fleet-key", fromHash); history.replaceState(null, "", "/"); }
+const KEY = sessionStorage.getItem("fleet-key") || "";
+const $ = (id) => document.getElementById(id);
+
+async function api(path, body) {
+  const res = await fetch("/api" + path, {
+    method: body === undefined ? "GET" : "POST",
+    headers: { "x-fleet-key": KEY, ...(body === undefined ? {} : { "content-type": "application/json" }) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || (res.status === 403 ? "reopen the app's page" : "error " + res.status));
+  return data;
+}
+
+function el(tag, text, cls) { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; }
+
+let fieldsDrawn = false;
+let lastSignedIn = null;
+
+function drawFields(fields) {
+  const box = $("fields");
+  if (!fieldsDrawn) {
+    box.textContent = "";
+    for (const group of ["ship", "character"]) {
+      box.append(el("h3", group === "ship" ? "Ship" : "Character"));
+      for (const f of fields.filter((f) => f.group === group)) {
+        const label = el("label");
+        const input = el("input");
+        input.type = "checkbox"; input.dataset.id = f.id;
+        input.addEventListener("change", saveFields);
+        label.append(input, el("span", f.label));
+        box.append(label);
+      }
+    }
+    fieldsDrawn = true;
+  }
+  for (const f of fields) {
+    const input = box.querySelector(`input[data-id="${f.id}"]`);
+    if (input && document.activeElement !== input) input.checked = f.on;
+  }
+}
+
+async function saveFields() {
+  const ids = [...$("fields").querySelectorAll("input:checked")].map((i) => i.dataset.id);
+  await api("/fields", { fields: ids }).catch(showError);
+}
+
+function drawCard(card, fields) {
+  const table = $("card");
+  table.textContent = "";
+  const labels = Object.fromEntries(fields.map((f) => [f.id, f.label]));
+  if (card.state) {
+    const tr = el("tr"); tr.append(el("td", "Status"), el("td", card.state, card.state === "UP" ? "ok" : card.state === "DOWNED" ? "warn" : card.state === "DEAD" ? "bad" : "info"));
+    table.append(tr);
+  }
+  for (const [id, v] of Object.entries(card.fields || {})) {
+    const tr = el("tr");
+    tr.append(el("td", labels[id] || id), el("td", v.text || "—", v.tone));
+    table.append(tr);
+  }
+  $("card-note").textContent = Object.keys(card.fields || {}).length === 0
+    ? "Nothing chosen to send." : "— means the game is not sending that right now.";
+}
+
+function drawLink(link) {
+  const joined = link.state !== "off";
+  $("joined").hidden = !joined;
+  $("picker").hidden = joined;
+  if (!joined) return;
+  const t = link.target;
+  const where = `"${t.sessionName}" in ${t.guildName}`;
+  const dot = $("link-dot");
+  if (link.state === "live") { dot.className = "dot live"; $("link-text").textContent = `Sending to ${where}`; }
+  else if (link.state === "connecting") { dot.className = "dot wait"; $("link-text").textContent = `Connecting to ${where}` + (link.attempt > 1 ? ` (try ${link.attempt})` : "") + "…"; }
+  else { dot.className = "dot bad"; $("link-text").textContent = `Stopped: ${link.reason}`; $("leave").textContent = "Choose another session"; }
+  if (link.state !== "stopped") $("leave").textContent = "Leave session";
+}
+
+async function tick() {
+  let s;
+  try { s = await api("/state"); } catch (e) { $("game-text").textContent = "The app is not running."; $("game-dot").className = "dot bad"; return; }
+  $("version").textContent = "v" + s.version;
+  const g = { live: ["live", "Telemetry live"], waiting: ["wait", "Waiting for the game…"], idle: ["", "Not reading the game"] }[s.game];
+  $("game-dot").className = "dot " + g[0]; $("game-text").textContent = g[1];
+  const signedIn = !!s.account;
+  $("signed-out").hidden = signedIn; $("signed-in").hidden = !signedIn;
+  $("login-wait").hidden = !s.loggingIn;
+  $("session-box").hidden = !signedIn;
+  if (signedIn) {
+    $("who").textContent = s.account.name;
+    $("until").textContent = "Stays logged in until " + new Date(s.account.expires * 1000).toLocaleString();
+  }
+  if (signedIn && lastSignedIn !== true) loadServers();
+  lastSignedIn = signedIn;
+  drawLink(s.link);
+  drawFields(s.fields);
+  drawCard(s.card, s.fields);
+}
+
+function showError(e) { const p = $("session-error"); p.textContent = e.message; p.hidden = false; setTimeout(() => { p.hidden = true; }, 6000); }
+
+async function loadServers() {
+  try {
+    const { servers } = await api("/servers");
+    const sel = $("server"); const keep = sel.value;
+    sel.textContent = ""; sel.append(new Option(servers.length ? "Choose a server…" : "No servers you can use", ""));
+    for (const sv of servers) sel.append(new Option(sv.name, sv.id));
+    if (servers.some((sv) => sv.id === keep)) sel.value = keep; else if (servers.length === 1) sel.value = servers[0].id;
+    loadSessions();
+  } catch (e) { showError(e); }
+}
+
+async function loadSessions() {
+  const guild = $("server").value;
+  const list = $("sessions");
+  list.textContent = ""; list.hidden = true; $("no-sessions").hidden = true;
+  if (!guild) return;
+  try {
+    const { sessions } = await api("/sessions?guild=" + encodeURIComponent(guild));
+    $("no-sessions").hidden = sessions.length > 0;
+    list.hidden = sessions.length === 0;
+    const guildName = $("server").selectedOptions[0].textContent;
+    for (const ses of sessions) {
+      const li = el("li");
+      const join = el("button", "Join", "primary");
+      join.addEventListener("click", () => api("/join", { guild, guildName, session: ses.id, sessionName: ses.name }).then(tick).catch(showError));
+      li.append(el("span", ses.name), join);
+      list.append(li);
+    }
+  } catch (e) { showError(e); }
+}
+
+$("login").addEventListener("click", () => api("/login", {}).then(tick).catch(showError));
+$("logout").addEventListener("click", () => api("/logout", {}).then(tick).catch(showError));
+$("leave").addEventListener("click", () => api("/leave", {}).then(() => { tick(); loadSessions(); }).catch(showError));
+$("server").addEventListener("change", loadSessions);
+$("refresh").addEventListener("click", loadServers);
+tick();
+setInterval(tick, 1000);
+</script>
+</body>
+</html>

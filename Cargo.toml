@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/fleet-proto", "crates/sc-game", "crates/sc-core", "crates/sc-service", "crates/sc-app", "tools/fleet-sim", "crates/fleet-command-relay"]
+members = ["crates/fleet-proto", "crates/sc-game", "crates/sc-core", "crates/sc-service", "crates/sc-app", "tools/fleet-sim", "crates/fleet-command-relay", "crates/fleet-command-app"]
 
 [workspace.package]
 version = "0.1.0"

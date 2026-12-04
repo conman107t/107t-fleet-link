@@ -7,6 +7,12 @@ this fork, newest first, alongside the per-file notices.
 
 ## Unreleased
 
+- `crates/fleet-command-app/`: new. The 107T Fleet Command app: logs in through 107tbot.org,
+  lists the player's sessions, and sends the status they choose, using Hardpoint's game
+  connection, state model and card builder unchanged. Adds `keyring` (Windows only), `sha2` and
+  `getrandom` as dependencies.
+- `Cargo.toml`: the new app crate added to the workspace members; `Cargo.lock` updated to match.
+- `docs/fleet-link/DESIGN.md`: the app's first part (control page in the browser for now).
 - `crates/fleet-command-relay`: sessions are read from and saved to the bot's Turso database
   (`TursoStore`, over its HTTP API) when `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` are set; saves
   run in order on a background task so the live board never waits on the database. Adds `reqwest`
