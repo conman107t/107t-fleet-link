@@ -7,6 +7,10 @@ this fork, newest first, alongside the per-file notices.
 
 ## Unreleased
 
+- `.github/workflows/release.yml`: also builds `fleet-command.exe` (107T Fleet Command), with its
+  checksum, build provenance and a line in the release notes. App README and design notes
+  updated to match.
+
 - `crates/fleet-command-app/`: the app's own window on Windows (`src/gui.rs`, new): the control
   page in a WebView2 window, a tray icon (Open, Quit), closing hides to the tray, error dialogs,
   and a log file. Adds `tao`, `wry`, `tray-icon`, `rfd` and `png` (Windows only, the same versions

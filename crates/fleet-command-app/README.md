@@ -8,8 +8,8 @@ sends the player's chosen status to the fleet session they join on 107tbot.org. 
 Status: build step 4, second part. Login, session pick, what-I-send and sending all work and are
 tested end to end on a Mac with a recording. On Windows the app has its own window (WebView2) with
 the 107T icon and a tray icon; closing the window keeps it sending, and Quit in the tray stops it.
-Elsewhere the control page opens in the browser (for development). Still to come: a release build
-in GitHub Actions.
+Elsewhere the control page opens in the browser (for development). The release workflow builds
+`fleet-command.exe` on GitHub's Windows machines.
 
 ## What it reuses from Hardpoint, unchanged
 
