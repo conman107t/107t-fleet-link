@@ -9,7 +9,14 @@ all-features = false
 # The RustSec advisory database (the default source), fetched on each check.
 db-urls = ["https://github.com/rustsec/advisory-db"]
 yanked = "deny"
-ignore = []
+ignore = [
+    # 107T Fleet Link: curve25519-dalek 4.1.3 (through ed25519-dalek and spake2) has a bug only in
+    # its AVX-512 backend, which version 4.x uses only when built with a nightly compiler. Our
+    # builds use stable Rust (release.yml installs "stable"), so they never use that backend. No
+    # fixed 4.x exists, and ed25519-dalek needs 4.x. Even if affected, a valid signature could
+    # only fail to verify; no forged signature is accepted. Remove once a fixed version can be used.
+    { id = "RUSTSEC-2026-0620", reason = "AVX-512 backend only, nightly-only in 4.x; we build on stable" },
+]
 
 [licenses]
 # Permissive licences only; anything else fails the check until it is reviewed.
