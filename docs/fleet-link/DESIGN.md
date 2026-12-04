@@ -128,14 +128,18 @@ separate fleet role, or roles that may organize any session, can come later if n
 
 ## 7. What is stored, and what is not
 
-**Stored in Turso** (new tables, all keyed by `guild_id` like the rest of the bot's data):
+**Stored in Turso** (the bot's database), one table, keyed by `guild_id` like the rest of the
+bot's data. Changed from the five tables first proposed: one row per session, with the session's
+state as JSON, keeps every change a single write and matches the relay's `SessionData` exactly.
 
-| Table | Holds |
+| `fleet_sessions` column | Holds |
 |---|---|
-| `fleet_sessions` | id, `guild_id`, name, created by (Discord user id), created at, ended at |
-| `fleet_session_organizers` | session id, Discord user id |
-| `fleet_groups` | id, session id, parent group id (or none), name, grid x, y, width, height |
-| `fleet_assignments` | session id, Discord user id, group id |
+| `guild_id`, `id` | The server and the session (primary key) |
+| `name`, `created_by`, `created_at`, `ended_at` | For listing sessions |
+| `data` | JSON: organizers, groups (id, name, parent, x, y, w, h) and assignments |
+
+The website creates the table if it is missing, and writes a new session's row; the relay reads
+and updates `data` and deletes rows at the nightly clear.
 
 **Never stored anywhere:** status cards and every field on them (health, ship, fuel, seat and so
 on). They live in the relay's memory while a session runs and are gone when it ends. No logs carry

@@ -234,4 +234,22 @@ mod tests {
         assert_eq!(parse_public_key(&text), Ok(vk));
         assert!(parse_public_key("abc").is_err());
     }
+
+    /// A token made by the website's signer (107t-dashboard `src/lib/fleet/token.ts`) from the
+    /// seed [42; 32]. If this fails, the website and the relay no longer agree on the format.
+    #[test]
+    fn a_token_from_the_website_signer_verifies() {
+        const WEBSITE_TOKEN: &str = "eyJ2IjoxLCJzdWIiOiIxMDAwMDAwMDAwMDAwMDAwMDMiLCJuYW1lIjoiUGlsb3QgIMOcbsOvY29kZSDinIgiLCJndWlsZCI6IjExMTExMTExMTExMTExMTExMSIsInNlc3Npb24iOiIwYjlhNmE1Mi02ZjFlLTRjMWEtOWQ3ZS0yYzVmMGExYjNjNGQiLCJjbGllbnQiOiJhcHAiLCJpYXQiOjE3NjQ4MDAwMDAsImV4cCI6MTc2NDgwMDYwMH0.2HKlD2ejI47sEXpI1QnEKacKBs4QjFjCdhWEq7ahQuXN_HmkeSHz3tK6Kntps63zSDe1C-z--jL-2pwHGoy2Dg";
+        let website = SigningKey::from_bytes(&[42; 32]).verifying_key();
+        assert_eq!(
+            parse_public_key("GX9rI-FshTLGq8g4-s1ep4m-DHaykgM0A5v6iz02jWE"),
+            Ok(website)
+        );
+        let claims = verify(WEBSITE_TOKEN, &website, 1_764_800_001).unwrap();
+        assert_eq!(claims.sub, "100000000000000003");
+        assert_eq!(claims.name, "Pilot  Ünïcode ✈");
+        assert_eq!(claims.session, "0b9a6a52-6f1e-4c1a-9d7e-2c5f0a1b3c4d");
+        assert_eq!(claims.client, ClientKind::App);
+        assert_eq!(claims.exp, 1_764_800_600);
+    }
 }

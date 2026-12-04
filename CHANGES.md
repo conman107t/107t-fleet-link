@@ -7,6 +7,9 @@ this fork, newest first, alongside the per-file notices.
 
 ## Unreleased
 
+- `crates/fleet-command-relay`: tests that a token from the website's signer verifies, and that a
+  session saved by the website reads back in the same shape.
+- `docs/fleet-link/DESIGN.md`: storage is one `fleet_sessions` table with the session state as JSON.
 - `crates/fleet-command-relay/`: new. The Fleet Command relay core: tokens, sessions, cards,
   the shared layout, renewal, the nightly clear, and end-to-end security tests.
 - `Cargo.toml`: the new crate added to the workspace members; `Cargo.lock` updated to match.

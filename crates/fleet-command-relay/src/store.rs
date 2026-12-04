@@ -122,3 +122,24 @@ impl Store for MemoryStore {
         keys
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The `data` column as the website writes it (107t-dashboard `src/lib/fleet/sessions.ts`).
+    #[test]
+    fn reads_a_session_the_website_saved() {
+        let json = r#"{"guild":"111111111111111111","id":"0b9a6a52-6f1e-4c1a-9d7e-2c5f0a1b3c4d","name":"Mining run","created_by":"100000000000000001","organizers":["100000000000000001"],"groups":[{"id":"g1","name":"Crew","x":0,"y":0,"w":6,"h":4},{"id":"g2","name":"Inner","parent":"g1","x":0,"y":4,"w":6,"h":3}],"assignments":{"100000000000000003":"g1"},"ended":false,"next_group":3}"#;
+        let data: SessionData = serde_json::from_str(json).unwrap();
+        assert_eq!(data.organizers.len(), 1);
+        assert_eq!(data.groups[1].parent.as_deref(), Some("g1"));
+        assert_eq!(data.groups[0].parent, None);
+        // And back, in the same shape: no `parent` on a top-level group.
+        let again = serde_json::to_string(&data).unwrap();
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&again).unwrap(),
+            serde_json::from_str::<serde_json::Value>(json).unwrap()
+        );
+    }
+}
