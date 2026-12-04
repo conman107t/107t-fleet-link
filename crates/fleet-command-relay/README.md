@@ -6,8 +6,8 @@ The 107T Fleet Command relay: live fleet sessions over WebSocket. Players' apps 
 cards here; the fleet board on 107tbot.org watches and, for a session's organizers, edits the
 shared layout. The design is in [`docs/fleet-link/DESIGN.md`](../../docs/fleet-link/DESIGN.md).
 
-Status: the core (build order step 1). It keeps sessions in memory; the Turso store comes with
-the website API (step 2).
+Status: steps 1 to 3 of the build order. Sessions live in the bot's Turso database (created by
+the website) and the board on 107tbot.org connects to it; the Windows app comes in step 4.
 
 ## How a connection works
 
@@ -46,7 +46,11 @@ FC_PUBLIC_KEY=<base64url public key> cargo run -p fleet-command-relay
 
 - `FC_PUBLIC_KEY` (required): the website's token-signing public key.
 - `FC_LISTEN`: where to listen (default `127.0.0.1:8443`).
-- `FC_DEV_SESSION`: local testing only, `guild/session/name/creator` opens one session at start.
+- `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`: the bot's database, where the website creates
+  sessions. The relay only updates and deletes rows there, never creates them. Without these it
+  keeps sessions in memory (local testing only).
+- `FC_DEV_SESSION`: local testing only, `guild/session/name/creator` opens one session at start
+  (memory only). `tools/fleet-command-sim` can then fill it with simulated players.
 
 ## Test
 

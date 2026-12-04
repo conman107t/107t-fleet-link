@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use fleet_proto::Card;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 
 use crate::protocol::{ClientMsg, Layout, MemberView, ServerMsg, SessionInfo, You};
 use crate::store::{Group, SessionData, SessionKey, Store};
@@ -125,18 +125,67 @@ pub enum After {
     Close,
 }
 
+/// A write for the store, done in order by one background task so the live state never waits on
+/// the database.
+enum Write {
+    Save(Box<SessionData>),
+    Delete(SessionKey),
+    Flush(oneshot::Sender<()>),
+}
+
 pub struct Hub {
     store: Arc<dyn Store>,
     live: Mutex<HashMap<SessionKey, Live>>,
     next_conn: AtomicU64,
+    writes: mpsc::UnboundedSender<Write>,
+}
+
+/// Runs the store's writes in the order they were queued. A failed write is tried once more.
+async fn writer(store: Arc<dyn Store>, mut rx: mpsc::UnboundedReceiver<Write>) {
+    while let Some(write) = rx.recv().await {
+        for attempt in 0..2 {
+            let result = match &write {
+                Write::Save(data) => store.save(data).await,
+                Write::Delete(key) => store.delete(key).await,
+                Write::Flush(_) => Ok(()),
+            };
+            match result {
+                Ok(()) => break,
+                Err(e) if attempt == 0 => {
+                    tracing::warn!(error = %e, "store write failed, trying again");
+                    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+                }
+                Err(e) => tracing::error!(error = %e, "store write failed"),
+            }
+        }
+        if let Write::Flush(done) = write {
+            let _ = done.send(());
+        }
+    }
 }
 
 impl Hub {
+    /// Needs a Tokio runtime: it starts the store's writer task.
     pub fn new(store: Arc<dyn Store>) -> Self {
+        let (writes, rx) = mpsc::unbounded_channel();
+        tokio::spawn(writer(Arc::clone(&store), rx));
         Self {
             store,
             live: Mutex::new(HashMap::new()),
             next_conn: AtomicU64::new(1),
+            writes,
+        }
+    }
+
+    fn save(&self, data: &SessionData) {
+        let _ = self.writes.send(Write::Save(Box::new(data.clone())));
+    }
+
+    /// Waits until every write queued so far is done.
+    pub async fn flush(&self) {
+        let (done, wait) = oneshot::channel();
+        if self.writes.send(Write::Flush(done)).is_ok() {
+            let _ = wait.await;
         }
     }
 
@@ -145,22 +194,38 @@ impl Hub {
     }
 
     /// Adds a connection whose token checked out. Sends `welcome` and `snapshot` to it.
-    pub fn join(&self, claims: &Claims) -> Result<Joined, JoinRefused> {
+    pub async fn join(&self, claims: &Claims) -> Result<Joined, JoinRefused> {
         let key = SessionKey::new(&claims.guild, &claims.session);
+        let loaded = if self.lock().contains_key(&key) {
+            None
+        } else {
+            // Not live: read it from the store, after any writes still queued for it.
+            self.flush().await;
+            match self.store.load(&key).await {
+                Ok(Some(data)) => Some(data),
+                Ok(None) => return Err(JoinRefused::Unknown),
+                Err(e) => {
+                    tracing::warn!(error = %e, "could not load a session");
+                    return Err(JoinRefused::Unknown);
+                }
+            }
+        };
         let mut live = self.lock();
-        if !live.contains_key(&key) {
-            let data = self.store.load(&key).ok_or(JoinRefused::Unknown)?;
-            live.insert(
-                key.clone(),
-                Live {
+        let session = match live.entry(key.clone()) {
+            std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
+            std::collections::hash_map::Entry::Vacant(e) => {
+                // Someone else may have brought it live while this one loaded; theirs wins.
+                let Some(data) = loaded else {
+                    return Err(JoinRefused::Unknown);
+                };
+                e.insert(Live {
                     data,
                     conns: HashMap::new(),
                     cards: HashMap::new(),
                     names: BTreeMap::new(),
-                },
-            );
-        }
-        let session = live.get_mut(&key).expect("just inserted");
+                })
+            }
+        };
         if session.data.ended {
             if session.conns.is_empty() {
                 live.remove(&key);
@@ -277,7 +342,7 @@ impl Hub {
                 }
                 if let ClientMsg::EndSession = layout_change {
                     session.data.ended = true;
-                    self.store.save(&session.data);
+                    self.save(&session.data);
                     for conn in session.conns.values() {
                         let _ = conn.tx.try_send(Out::Msg(ServerMsg::Ended));
                         let _ = conn.tx.try_send(Out::Close);
@@ -287,7 +352,7 @@ impl Hub {
                 }
                 match apply(&mut session.data, layout_change) {
                     Ok(()) => {
-                        self.store.save(&session.data);
+                        self.save(&session.data);
                         let layout = session.layout();
                         let organizers = session.data.organizers.clone();
                         session.broadcast(|c| ServerMsg::Layout {
@@ -307,17 +372,28 @@ impl Hub {
 
     /// The nightly clear: every session with nobody connected is deleted (design, section 4).
     /// Returns how many were deleted.
-    pub fn nightly_clear(&self) -> usize {
-        let mut live = self.lock();
+    pub async fn nightly_clear(&self) -> usize {
+        self.flush().await;
+        let keys = match self.store.list().await {
+            Ok(keys) => keys,
+            Err(e) => {
+                tracing::error!(error = %e, "nightly clear could not list sessions");
+                return 0;
+            }
+        };
         let mut cleared = 0;
-        for key in self.store.list() {
-            let busy = live.get(&key).is_some_and(|s| !s.conns.is_empty());
-            if !busy {
-                live.remove(&key);
-                self.store.delete(&key);
-                cleared += 1;
+        {
+            let mut live = self.lock();
+            for key in keys {
+                let busy = live.get(&key).is_some_and(|s| !s.conns.is_empty());
+                if !busy {
+                    live.remove(&key);
+                    let _ = self.writes.send(Write::Delete(key));
+                    cleared += 1;
+                }
             }
         }
+        self.flush().await;
         cleared
     }
 

@@ -4,13 +4,15 @@
 //! Configuration, from the environment:
 //! - `FC_PUBLIC_KEY` (required): the website's token-signing public key, base64url.
 //! - `FC_LISTEN`: the address to listen on (default `127.0.0.1:8443`).
+//! - `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`: the bot's database, where the website keeps
+//!   sessions. Without them the relay keeps sessions in memory (local testing only).
 //! - `FC_DEV_SESSION`: for local testing only, `guild/session/name/creator` opens one session in
-//!   the in-memory store at start.
+//!   the in-memory store at start. Ignored when the database is set.
 
 use std::sync::Arc;
 
 use fleet_command_relay::server::{Relay, serve};
-use fleet_command_relay::store::{MemoryStore, SessionData, Store};
+use fleet_command_relay::store::{MemoryStore, SessionData, Store, TursoStore};
 use fleet_command_relay::token::{is_session_id, is_snowflake, parse_public_key};
 
 fn config() -> Result<(String, ed25519_dalek::VerifyingKey, Option<SessionData>), String> {
@@ -51,11 +53,30 @@ async fn main() {
             std::process::exit(2);
         }
     };
-    let store = Arc::new(MemoryStore::new());
-    if let Some(session) = dev {
-        store.save(&session);
-        tracing::info!("dev session open");
-    }
+    let store: Arc<dyn Store> = match (
+        std::env::var("TURSO_DATABASE_URL"),
+        std::env::var("TURSO_AUTH_TOKEN"),
+    ) {
+        (Ok(url), Ok(token)) => match TursoStore::new(&url, &token) {
+            Ok(store) => {
+                tracing::info!("sessions are in the database");
+                Arc::new(store)
+            }
+            Err(e) => {
+                eprintln!("fleet-command-relay: {e}");
+                std::process::exit(2);
+            }
+        },
+        _ => {
+            let store = MemoryStore::new();
+            tracing::warn!("no database set: sessions are in memory only");
+            if let Some(session) = dev {
+                store.insert(session);
+                tracing::info!("dev session open");
+            }
+            Arc::new(store)
+        }
+    };
     let listener = match tokio::net::TcpListener::bind(&listen).await {
         Ok(l) => l,
         Err(e) => {
@@ -65,6 +86,7 @@ async fn main() {
     };
     tracing::info!(%listen, "fleet command relay listening");
     let relay = Relay::new(store, key);
+    let hub = Arc::clone(&relay);
     tokio::select! {
         result = serve(listener, relay) => {
             if let Err(e) = result {
@@ -72,6 +94,10 @@ async fn main() {
                 std::process::exit(1);
             }
         }
-        _ = tokio::signal::ctrl_c() => tracing::info!("stopping"),
+        _ = tokio::signal::ctrl_c() => {
+            tracing::info!("stopping");
+            // Finish the layout writes still queued.
+            hub.hub.flush().await;
+        }
     }
 }

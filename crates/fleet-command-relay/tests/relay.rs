@@ -8,7 +8,7 @@ use std::time::Duration;
 use ed25519_dalek::SigningKey;
 use fleet_command_relay::clock::now_secs;
 use fleet_command_relay::server::{Relay, serve};
-use fleet_command_relay::store::{MemoryStore, SessionData, SessionKey, Store};
+use fleet_command_relay::store::{MemoryStore, SessionData, SessionKey};
 use fleet_command_relay::token::{Claims, ClientKind, sign};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
@@ -36,8 +36,8 @@ struct Env {
 async fn start() -> Env {
     let key = SigningKey::from_bytes(&[42; 32]);
     let store = Arc::new(MemoryStore::new());
-    store.save(&SessionData::new(GUILD, SESSION, "Mining run", ORGANIZER));
-    store.save(&SessionData::new(
+    store.insert(SessionData::new(GUILD, SESSION, "Mining run", ORGANIZER));
+    store.insert(SessionData::new(
         GUILD,
         OTHER_SESSION,
         "Other run",
@@ -286,7 +286,8 @@ async fn members_cannot_change_the_layout() {
         let refused = recv_type(&mut ws, "refused").await.expect("refused");
         assert_eq!(refused["reason"], "only organizers can change the layout");
     }
-    let stored = env.store.load(&SessionKey::new(GUILD, SESSION)).unwrap();
+    env.relay.hub.flush().await;
+    let stored = env.store.get(&SessionKey::new(GUILD, SESSION)).unwrap();
     assert!(stored.groups.is_empty() && !stored.ended && stored.organizers.len() == 1);
 }
 
@@ -366,7 +367,8 @@ async fn organizer_changes_reach_every_board_and_are_saved() {
         "the group does not fit the grid"
     );
 
-    let stored = env.store.load(&SessionKey::new(GUILD, SESSION)).unwrap();
+    env.relay.hub.flush().await;
+    let stored = env.store.get(&SessionKey::new(GUILD, SESSION)).unwrap();
     assert_eq!(stored.groups[0].x, 8);
     assert_eq!(
         stored.assignments.get(PILOT).map(String::as_str),
@@ -494,11 +496,11 @@ async fn ending_a_session_closes_everyone_and_keeps_it_closed() {
 async fn the_nightly_clear_deletes_only_sessions_nobody_is_in() {
     let env = start().await;
     let (_board, _, _) = env.join(MEMBER, ClientKind::Board).await;
-    assert_eq!(env.relay.hub.nightly_clear(), 1);
-    assert!(env.store.load(&SessionKey::new(GUILD, SESSION)).is_some());
+    assert_eq!(env.relay.hub.nightly_clear().await, 1);
+    assert!(env.store.get(&SessionKey::new(GUILD, SESSION)).is_some());
     assert!(
         env.store
-            .load(&SessionKey::new(GUILD, OTHER_SESSION))
+            .get(&SessionKey::new(GUILD, OTHER_SESSION))
             .is_none()
     );
     assert_eq!(

@@ -7,6 +7,12 @@ this fork, newest first, alongside the per-file notices.
 
 ## Unreleased
 
+- `crates/fleet-command-relay`: sessions are read from and saved to the bot's Turso database
+  (`TursoStore`, over its HTTP API) when `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` are set; saves
+  run in order on a background task so the live board never waits on the database. Adds `reqwest`
+  (rustls) as a dependency; `Cargo.lock` updated to match.
+- `tools/fleet-command-sim/`: new. Simulated players that connect to the relay like the app and
+  play a short loop (flying, damage, downed, dead, respawned), for testing the board.
 - `crates/fleet-command-relay`: tests that a token from the website's signer verifies, and that a
   session saved by the website reads back in the same shape.
 - `docs/fleet-link/DESIGN.md`: storage is one `fleet_sessions` table with the session state as JSON.

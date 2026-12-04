@@ -59,7 +59,7 @@ pub async fn serve(listener: TcpListener, relay: Arc<Relay>) -> std::io::Result<
             let now = now_secs();
             let wait = (next_midnight_eastern(now) - now).max(1) as u64;
             tokio::time::sleep(Duration::from_secs(wait)).await;
-            let cleared = nightly.hub.nightly_clear();
+            let cleared = nightly.hub.nightly_clear().await;
             tracing::info!(cleared, "nightly clear");
         }
     });
@@ -139,7 +139,7 @@ async fn connection(mut socket: WebSocket, relay: Arc<Relay>) {
     let Ok(mut claims) = token::verify(&token, &relay.key, now_secs()) else {
         return;
     };
-    let joined = match relay.hub.join(&claims) {
+    let joined = match relay.hub.join(&claims).await {
         Ok(joined) => joined,
         Err(JoinRefused::Unknown) => return,
         Err(JoinRefused::Ended) => {
