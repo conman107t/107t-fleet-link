@@ -2,17 +2,23 @@
 // error-dialog patterns of crates/sc-app/src/gui/mod.rs.
 //! The Windows app: the control page in a WebView2 window with the bot's icon, and a tray icon.
 //! Closing the window hides it to the tray and keeps sending; Quit in the tray stops. A second
-//! launch brings the first one's window forward. All through safe APIs: the Win32 calls stay
-//! inside tao, wry, tray-icon and rfd.
+//! launch brings the first one's window forward. The overlay is a second window: transparent,
+//! always on top, never takes the mouse or keyboard, shown and hidden with Ctrl+Alt+O or the
+//! tray. It is an ordinary window over the game, nothing inside the game, so the game must run
+//! in borderless windowed mode. All through safe APIs: the Win32 calls stay inside tao, wry,
+//! tray-icon, global-hotkey and rfd.
 
 use std::fs::File;
 use std::io::Cursor;
 use std::path::Path;
 use std::process::ExitCode;
+use std::sync::Arc;
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use tao::dpi::LogicalSize;
+use global_hotkey::hotkey::{Code, HotKey, Modifiers};
+use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState};
+use tao::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder};
 use tao::platform::windows::WindowBuilderExtWindows;
@@ -21,6 +27,7 @@ use tray_icon::menu::{Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem};
 use tray_icon::{TrayIcon, TrayIconBuilder, TrayIconEvent};
 use wry::{NewWindowResponse, WebContext, WebView, WebViewBuilder};
 
+use fleet_command_app::app::App;
 use fleet_command_app::instance::{self, Launch};
 use fleet_command_app::settings;
 use fleet_command_app::start::{Options, start};
@@ -35,6 +42,8 @@ const ICON_256: &[u8] = include_bytes!("../assets/icon-256.png");
 enum UserEvent {
     Show,
     Menu(MenuId),
+    /// Ctrl+Alt+O.
+    ToggleOverlay,
 }
 
 fn init_logging(dir: &Path) {
@@ -89,6 +98,7 @@ fn webview_dir(settings: &Path) -> std::path::PathBuf {
 
 struct Menus {
     open: MenuId,
+    overlay: MenuId,
     quit: MenuId,
 }
 
@@ -96,9 +106,10 @@ fn build_tray(
     proxy: &tao::event_loop::EventLoopProxy<UserEvent>,
 ) -> Result<(TrayIcon, Menus), String> {
     let open = MenuItem::new("Open 107T Fleet Command", true, None);
+    let overlay = MenuItem::new("Show or hide the overlay (Ctrl+Alt+O)", true, None);
     let quit = MenuItem::new("Quit (stop sending)", true, None);
     let menu = Menu::new();
-    menu.append_items(&[&open, &PredefinedMenuItem::separator(), &quit])
+    menu.append_items(&[&open, &overlay, &PredefinedMenuItem::separator(), &quit])
         .map_err(|e| e.to_string())?;
     let (pixels, w, h) = rgba(ICON_32).ok_or("the tray icon could not be read")?;
     let icon = tray_icon::Icon::from_rgba(pixels, w, h).map_err(|e| e.to_string())?;
@@ -122,6 +133,7 @@ fn build_tray(
         tray,
         Menus {
             open: open.id().clone(),
+            overlay: overlay.id().clone(),
             quit: quit.id().clone(),
         },
     ))
@@ -151,6 +163,103 @@ fn webview(
             NewWindowResponse::Deny
         })
         .build(window)
+}
+
+/// The overlay window: transparent, borderless, always on top, out of the taskbar, and
+/// click-through, so the mouse and keyboard stay with the game. Hidden until turned on.
+fn overlay_window(
+    target: &tao::event_loop::EventLoopWindowTarget<UserEvent>,
+    context: &mut WebContext,
+    page: &str,
+    port: u16,
+) -> Result<(Window, WebView), String> {
+    let window = WindowBuilder::new()
+        .with_title("107T Fleet Command overlay")
+        .with_transparent(true)
+        .with_decorations(false)
+        .with_undecorated_shadow(false)
+        .with_always_on_top(true)
+        .with_focusable(false)
+        .with_resizable(false)
+        .with_skip_taskbar(true)
+        .with_visible(false)
+        .build(target)
+        .map_err(|e| e.to_string())?;
+    window
+        .set_ignore_cursor_events(true)
+        .map_err(|e| e.to_string())?;
+    // The same page key as the control page, on the overlay's own page.
+    let url = page.replacen("/#k=", "/overlay#k=", 1);
+    let view = WebViewBuilder::new_with_web_context(context)
+        .with_transparent(true)
+        .with_url(url)
+        .with_navigation_handler(move |url| is_own_page(&url, port))
+        .with_new_window_req_handler(|_url, _features| NewWindowResponse::Deny)
+        .build(&window)
+        .map_err(|e| e.to_string())?;
+    Ok((window, view))
+}
+
+/// The overlay window following its settings: shown or hidden, and on the chosen side of the
+/// main monitor at the chosen size.
+struct OverlayWindow {
+    window: Window,
+    _view: WebView,
+    placed: Option<(i32, i32, u32, u32)>,
+    shown: bool,
+}
+
+impl OverlayWindow {
+    fn follow(&mut self, app: &App) {
+        let wanted = app.settings().overlay;
+        if wanted.shown
+            && let Some(m) = self
+                .window
+                .primary_monitor()
+                .or_else(|| self.window.current_monitor())
+        {
+            let (pos, size) = (m.position(), m.size());
+            let place = wanted.placement(pos.x, pos.y, size.width, size.height, m.scale_factor());
+            if self.placed != Some(place) {
+                self.window
+                    .set_outer_position(PhysicalPosition::new(place.0, place.1));
+                self.window
+                    .set_inner_size(PhysicalSize::new(place.2, place.3));
+                self.placed = Some(place);
+            }
+        }
+        if self.shown != wanted.shown {
+            self.window.set_visible(wanted.shown);
+            self.shown = wanted.shown;
+        }
+    }
+}
+
+fn toggle_overlay(app: &App) {
+    let mut o = app.settings().overlay;
+    o.shown = !o.shown;
+    app.set_overlay(o);
+}
+
+/// Ctrl+Alt+O, wherever the keyboard is. Without it (another program has the keys), the tray
+/// item still works.
+fn hotkey(proxy: &tao::event_loop::EventLoopProxy<UserEvent>) -> Option<GlobalHotKeyManager> {
+    let key = HotKey::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyO);
+    let manager = match GlobalHotKeyManager::new().and_then(|m| m.register(key).map(|()| m)) {
+        Ok(m) => m,
+        Err(e) => {
+            tracing::warn!("Ctrl+Alt+O is not available: {e}");
+            return None;
+        }
+    };
+    let p = proxy.clone();
+    let id = key.id();
+    GlobalHotKeyEvent::set_event_handler(Some(move |e: GlobalHotKeyEvent| {
+        if e.id() == id && e.state() == HotKeyState::Pressed {
+            let _ = p.send_event(UserEvent::ToggleOverlay);
+        }
+    }));
+    Some(manager)
 }
 
 fn show(window: &Window) {
@@ -214,15 +323,32 @@ pub fn run(opts: &Options) -> ExitCode {
         }
     };
 
+    let mut overlay = match overlay_window(&event_loop, &mut context, &started.page, started.port) {
+        Ok((window, view)) => Some(OverlayWindow {
+            window,
+            _view: view,
+            placed: None,
+            shown: false,
+        }),
+        Err(e) => {
+            tracing::warn!("no overlay: {e}");
+            None
+        }
+    };
+    let keys = hotkey(&proxy);
+    let app: Arc<App> = Arc::clone(&started.app);
+
     let mut runtime = Some(runtime);
-    let mut kept = Some((webview, context, tray, started));
+    let mut kept = Some((webview, context, tray, started, keys));
     event_loop.run(move |event, _target, flow| {
-        *flow = ControlFlow::Wait;
+        // Wakes at least every second so the overlay follows changes made on the control page.
+        *flow = ControlFlow::WaitUntil(Instant::now() + Duration::from_secs(1));
         let quit = match event {
             Event::WindowEvent {
                 event: WindowEvent::CloseRequested,
+                window_id,
                 ..
-            } => {
+            } if window_id == window.id() => {
                 // To the tray: sending carries on. Without a tray icon, closing quits.
                 if kept.as_ref().is_some_and(|k| k.2.is_some()) {
                     window.set_visible(false);
@@ -240,13 +366,25 @@ pub fn run(opts: &Options) -> ExitCode {
                     show(&window);
                     false
                 }
+                Some(m) if id == m.overlay => {
+                    toggle_overlay(&app);
+                    false
+                }
                 Some(m) if id == m.quit => true,
                 _ => false,
             },
+            Event::UserEvent(UserEvent::ToggleOverlay) => {
+                toggle_overlay(&app);
+                false
+            }
             _ => false,
         };
+        if let Some(o) = overlay.as_mut() {
+            o.follow(&app);
+        }
         if quit {
-            if let Some((webview, _context, _tray, started)) = kept.take() {
+            if let Some((webview, _context, _tray, started, _keys)) = kept.take() {
+                drop(overlay.take());
                 drop(webview);
                 started.app.leave();
                 if let Some(rt) = runtime.take() {

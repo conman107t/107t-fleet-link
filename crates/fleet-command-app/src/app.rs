@@ -18,8 +18,9 @@ use sc_service::fleet::card::{
 use serde::Serialize;
 use tokio::sync::watch;
 
+use crate::board::Board;
 use crate::login::PendingLogin;
-use crate::settings::{self, Settings};
+use crate::settings::{self, Overlay, Settings};
 use crate::site::{Account, Site};
 use crate::vault::Vault;
 
@@ -68,6 +69,8 @@ pub struct App {
     pub life: Arc<Mutex<LifeTracker>>,
     /// Ends DEAD when the game sends no respawn event (see [`AfterDeath`]).
     after_death: Mutex<AfterDeath>,
+    /// The joined session as the relay shows it, for the board view and the overlay.
+    pub board: Mutex<Board>,
 }
 
 pub fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -96,6 +99,7 @@ impl App {
             sender: Mutex::new(None),
             life: Arc::new(Mutex::new(LifeTracker::default())),
             after_death: Mutex::new(AfterDeath::default()),
+            board: Mutex::new(Board::default()),
         })
     }
 
@@ -132,6 +136,24 @@ impl App {
         if let Err(e) = settings::save(&self.settings_path, &s) {
             tracing::warn!("could not save settings: {e}");
         }
+    }
+
+    /// Changes the overlay's settings (the window follows them within a second).
+    pub fn set_overlay(&self, overlay: Overlay) {
+        let mut s = lock(&self.settings);
+        s.overlay = overlay.checked();
+        if let Err(e) = settings::save(&self.settings_path, &s) {
+            tracing::warn!("could not save settings: {e}");
+        }
+    }
+
+    /// The board view and the overlay's data: the session as the relay shows it, with this
+    /// player's own card in it.
+    pub fn board_view(&self) -> serde_json::Value {
+        let own = self
+            .account()
+            .and_then(|a| serde_json::to_value(self.card(&a.name)).ok());
+        lock(&self.board).view(own)
     }
 
     /// This player's card right now: only fields they chose to send, built by Hardpoint's card
@@ -179,7 +201,7 @@ impl App {
         self.leave_with(None);
         let (stop_tx, stop_rx) = watch::channel(false);
         *lock(&self.sender) = Some(stop_tx);
-        let _ = self.link.send(LinkView::Connecting {
+        let _ = self.link.send_replace(LinkView::Connecting {
             target: target.clone(),
             attempt: 1,
         });
@@ -194,6 +216,7 @@ impl App {
         if let Some(stop) = lock(&self.sender).take() {
             let _ = stop.send(true);
         }
+        *lock(&self.board) = Board::default();
         let next = match (&*self.link.borrow(), reason) {
             (
                 LinkView::Connecting { target, .. }
@@ -206,7 +229,7 @@ impl App {
             },
             _ => LinkView::Off,
         };
-        let _ = self.link.send(next);
+        let _ = self.link.send_replace(next);
     }
 }
 

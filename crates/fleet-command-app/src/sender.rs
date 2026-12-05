@@ -55,7 +55,7 @@ pub async fn run(app: Arc<App>, target: Target, mut stop: watch::Receiver<bool>)
     loop {
         attempt += 1;
         if attempt > 1 {
-            let _ = app.link.send(LinkView::Connecting {
+            let _ = app.link.send_replace(LinkView::Connecting {
                 target: target.clone(),
                 attempt,
             });
@@ -64,7 +64,7 @@ pub async fn run(app: Arc<App>, target: Target, mut stop: watch::Receiver<bool>)
             End::Stopped => return,
             End::Final(reason) => {
                 tracing::info!("stopped sending: {reason}");
-                let _ = app.link.send(LinkView::Stopped {
+                let _ = app.link.send_replace(LinkView::Stopped {
                     target: target.clone(),
                     reason,
                 });
@@ -97,6 +97,8 @@ async fn once(app: &Arc<App>, target: &Target, stop: &mut watch::Receiver<bool>)
     let Some(account) = app.account() else {
         return End::SignInAgain;
     };
+    // Each connection starts from the relay's snapshot.
+    *crate::app::lock(&app.board) = crate::board::Board::default();
     let token = match app
         .site
         .token(&account, &target.guild, &target.session)
@@ -135,13 +137,13 @@ async fn once(app: &Arc<App>, target: &Target, stop: &mut watch::Receiver<bool>)
     })
     .await;
     match welcome {
-        Ok(Some(v)) if v["type"] == "welcome" => {}
+        Ok(Some(v)) if v["type"] == "welcome" => crate::app::lock(&app.board).apply(&v),
         Ok(Some(v)) if v["type"] == "refused" && v["reason"] == "ended" => {
             return End::Final("the session has ended".into());
         }
         _ => return retry("the relay did not accept the connection".into()),
     }
-    let _ = app.link.send(LinkView::Live {
+    let _ = app.link.send_replace(LinkView::Live {
         target: target.clone(),
     });
     tracing::info!("sending to \"{}\"", target.session_name);
@@ -187,6 +189,7 @@ async fn once(app: &Arc<App>, target: &Target, stop: &mut watch::Receiver<bool>)
                 match msg {
                     Some(Ok(Message::Text(text))) => {
                         let v: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+                        crate::app::lock(&app.board).apply(&v);
                         match v["type"].as_str() {
                             Some("ended") => return End::Final("the session has ended".into()),
                             Some("refused") if v["reason"] == "ended" => {

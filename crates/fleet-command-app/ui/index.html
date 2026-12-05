@@ -39,6 +39,19 @@
   .ok { color:var(--ok); } .warn { color:var(--warn); } .bad { color:var(--bad); } .info { color:var(--fg); } .off, .unknown { color:var(--muted); }
   .note { margin-top:10px; font-size:12px; color:var(--muted); }
   .error { color:var(--bad); margin-top:8px; }
+  .groups { display:grid; gap:10px; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); }
+  .group { border:1px solid #4a3d22; background:#17191e; padding:8px; }
+  .group.sub { border-color:#2f4a4e; margin-top:8px; }
+  .group h4 { margin:0 0 6px; font:600 11px ui-monospace, Consolas, monospace; letter-spacing:.15em; text-transform:uppercase; display:flex; justify-content:space-between; gap:6px; }
+  .person { border-top:1px solid #262a31; padding:5px 0; font-size:12px; }
+  .person .top { display:flex; justify-content:space-between; gap:6px; }
+  .person .sub { color:var(--muted); font:11px ui-monospace, Consolas, monospace; }
+  .life { font:600 10px ui-monospace, Consolas, monospace; letter-spacing:.1em; padding:0 4px; border:1px solid var(--border); }
+  .life.UP { color:var(--ok); border-color:#1f5f4a; } .life.DOWNED { color:var(--bad); border-color:#7f2f2f; }
+  .life.DEAD { color:#cfcfcf; background:#3a3a3a; } .life.RESPAWNED { color:var(--info); border-color:#2f5f63; }
+  .bar { height:4px; background:#262a31; margin-top:3px; } .bar > i { display:block; height:100%; }
+  .overlay-groups { display:flex; flex-wrap:wrap; gap:4px 16px; margin:8px 0; }
+  input[type=range] { accent-color:var(--primary); }
 </style>
 </head>
 <body>
@@ -89,6 +102,30 @@
       <p class="note" id="no-sessions" hidden>No open sessions in this server. An organizer starts one on 107tbot.org.</p>
     </div>
     <p class="error" id="session-error" hidden></p>
+  </section>
+
+  <section class="wide" id="board-box" hidden>
+    <h2>Fleet</h2>
+    <div class="groups" id="board"></div>
+    <p class="note" id="board-note"></p>
+  </section>
+
+  <section class="wide" id="overlay-box" hidden>
+    <h2>Overlay</h2>
+    <label><input type="checkbox" id="ov-shown"> Show the overlay over the game <span class="muted">(Ctrl+Alt+O)</span></label>
+    <p class="note" style="margin:8px 0 0">Groups to show (none ticked: the group you are in):</p>
+    <div class="overlay-groups" id="ov-groups"></div>
+    <div class="row">
+      <span class="muted">Corner</span>
+      <select id="ov-corner" style="min-width:140px">
+        <option value="top-left">Top left</option><option value="top-right">Top right</option>
+        <option value="bottom-left">Bottom left</option><option value="bottom-right">Bottom right</option>
+      </select>
+      <span class="muted" style="margin-left:12px">Size</span>
+      <input type="range" id="ov-size" min="0.6" max="2" step="0.1">
+      <span id="ov-size-text" class="muted"></span>
+    </div>
+    <p class="note">Star Citizen must run in <strong>borderless windowed</strong> mode for the overlay to show over it (in exclusive full screen nothing can). The overlay never touches the game itself; clicks go straight through it.</p>
   </section>
 
   <section>
@@ -260,8 +297,117 @@ $("logout").addEventListener("click", () => api("/logout", {}).then(tick).catch(
 $("leave").addEventListener("click", () => api("/leave", {}).then(() => { tick(); loadSessions(); }).catch(showError));
 $("server").addEventListener("change", loadSessions);
 $("refresh").addEventListener("click", loadServers);
+// The fleet board and overlay settings -----------------------------------------------------------
+
+const LIFE_SHOWN = { UP: "UP", DOWNED: "DOWNED", DEAD: "DEAD", RESPAWNED: "RESPAWNED" };
+function fieldText(card, id) {
+  const f = card && card.fields && card.fields[id];
+  return f && f.tone !== "unknown" && f.text && f.text !== "\u2014" ? f.text : null;
+}
+function healthOf(card) {
+  const f = card && card.fields && card.fields["char.health"];
+  return f && typeof f.fraction === "number" ? Math.max(0, Math.min(1, f.fraction)) : null;
+}
+function healthColour(h) { return h >= 0.6 ? "var(--ok)" : h >= 0.3 ? "var(--warn)" : "var(--bad)"; }
+
+function person(m, card) {
+  const row = el("div", undefined, "person");
+  const top = el("div", undefined, "top");
+  top.append(el("span", m.name));
+  if (!m.connected) top.append(el("span", "not sending", "muted"));
+  else if (card && card.state) top.append(el("span", LIFE_SHOWN[card.state] || card.state, "life " + card.state));
+  row.append(top);
+  if (m.connected && card) {
+    const bits = [fieldText(card, "ship.name"), fieldText(card, "ship.seat"), fieldText(card, "char.activity")].filter(Boolean);
+    if (bits.length) row.append(el("div", bits.join(" \u00b7 "), "sub"));
+    const hull = fieldText(card, "ship.hull"), shld = fieldText(card, "ship.shields");
+    if (hull || shld) row.append(el("div", [hull && "Hull " + hull, shld && "Shields " + shld].filter(Boolean).join(" \u00b7 "), "sub"));
+    const h = healthOf(card);
+    if (h !== null) { const bar = el("div", undefined, "bar"); const i = el("i"); i.style.width = Math.round(h * 100) + "%"; i.style.background = healthColour(h); bar.append(i); row.append(bar); }
+  }
+  return row;
+}
+
+let lastBoard = null;
+function drawBoard(b) {
+  lastBoard = b;
+  const box = $("board"); box.textContent = "";
+  const members = Object.fromEntries((b.members || []).map((m) => [m.member, m]));
+  const inGroup = (id) => Object.entries(b.assignments || {}).filter(([, g]) => g === id).map(([m]) => members[m] || { member: m, name: m, connected: false });
+  const groups = b.groups || [];
+  const ids = new Set(groups.map((g) => g.id));
+  for (const g of groups.filter((g) => !g.parent)) {
+    const div = el("div", undefined, "group");
+    const h = el("h4"); h.append(el("span", g.name)); div.append(h);
+    for (const m of inGroup(g.id)) div.append(person(m, b.cards[m.member]));
+    for (const sub of groups.filter((c) => c.parent === g.id)) {
+      const sd = el("div", undefined, "group sub");
+      const sh = el("h4"); sh.append(el("span", sub.name)); sd.append(sh);
+      for (const m of inGroup(sub.id)) sd.append(person(m, b.cards[m.member]));
+      div.append(sd);
+    }
+    box.append(div);
+  }
+  const unassigned = (b.members || []).filter((m) => !ids.has((b.assignments || {})[m.member]));
+  if (unassigned.length) {
+    const div = el("div", undefined, "group");
+    const h = el("h4"); h.append(el("span", "Unassigned")); div.append(h);
+    for (const m of unassigned) div.append(person(m, b.cards[m.member]));
+    box.append(div);
+  }
+  $("board-note").textContent = groups.length ? "Read only: organizers arrange groups on 107tbot.org." : "No groups yet: organizers add them on 107tbot.org.";
+}
+
+let overlay = null;
+let overlayGroupsKey = "";
+function drawOverlaySettings(b) {
+  if (!overlay) return;
+  $("ov-shown").checked = overlay.shown;
+  if (document.activeElement !== $("ov-corner")) $("ov-corner").value = overlay.corner;
+  if (document.activeElement !== $("ov-size")) $("ov-size").value = overlay.size;
+  $("ov-size-text").textContent = Math.round(overlay.size * 100) + "%";
+  const groups = (b && b.groups) || [];
+  const key = JSON.stringify([groups.map((g) => [g.id, g.name]), overlay.groups]);
+  if (key === overlayGroupsKey) return;
+  overlayGroupsKey = key;
+  const box = $("ov-groups"); box.textContent = "";
+  if (!groups.length) { box.append(el("span", "No groups in this session yet.", "muted")); return; }
+  for (const g of groups) {
+    const label = el("label");
+    const input = el("input"); input.type = "checkbox"; input.checked = overlay.groups.includes(g.id);
+    input.addEventListener("change", () => {
+      const set = new Set(overlay.groups);
+      if (input.checked) set.add(g.id); else set.delete(g.id);
+      saveOverlay({ groups: [...set] });
+    });
+    const parent = g.parent && groups.find((p) => p.id === g.parent);
+    label.append(input, el("span", parent ? parent.name + " \u203a " + g.name : g.name));
+    box.append(label);
+  }
+}
+function saveOverlay(change) {
+  overlay = { ...overlay, ...change };
+  api("/overlay", overlay).then((o) => { overlay = o; drawOverlaySettings(lastBoard); }).catch(showError);
+}
+$("ov-shown").addEventListener("change", () => saveOverlay({ shown: $("ov-shown").checked }));
+$("ov-corner").addEventListener("change", () => saveOverlay({ corner: $("ov-corner").value }));
+$("ov-size").addEventListener("input", () => { $("ov-size-text").textContent = Math.round($("ov-size").value * 100) + "%"; });
+$("ov-size").addEventListener("change", () => saveOverlay({ size: Number($("ov-size").value) }));
+
+async function tickBoard() {
+  const joined = !$("joined").hidden;
+  $("board-box").hidden = !joined; $("overlay-box").hidden = !joined;
+  if (!joined) return;
+  try {
+    const [b, o] = await Promise.all([api("/board"), api("/overlay")]);
+    overlay = o; drawBoard(b); drawOverlaySettings(b);
+  } catch (e) { /* the next second tries again */ }
+}
+
 tick();
+tickBoard();
 setInterval(tick, 1000);
+setInterval(tickBoard, 1000);
 </script>
 </body>
 </html>

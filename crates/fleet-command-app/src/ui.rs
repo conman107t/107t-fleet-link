@@ -22,6 +22,7 @@ use crate::login::{PendingLogin, constant_time_eq};
 use crate::site::SiteError;
 
 const PAGE: &str = include_str!("../ui/index.html");
+const OVERLAY_PAGE: &str = include_str!("../ui/overlay.html");
 
 #[derive(Clone)]
 pub struct Ui {
@@ -41,16 +42,19 @@ pub fn router(ui: Ui) -> Router {
         .route("/leave", post(leave))
         .route("/fields", post(fields))
         .route("/telemetry-on", post(telemetry_on))
+        .route("/board", get(board))
+        .route("/overlay", get(overlay).post(set_overlay))
         .layer(middleware::from_fn_with_state(ui.clone(), require_key));
     Router::new()
-        .route("/", get(|| async { page() }))
+        .route("/", get(|| async { page(PAGE) }))
+        .route("/overlay", get(|| async { page(OVERLAY_PAGE) }))
         .route("/callback", get(callback))
         .nest("/api", api)
         .layer(middleware::from_fn_with_state(ui.clone(), require_host))
         .with_state(ui)
 }
 
-fn page() -> Response {
+fn page(html: &'static str) -> Response {
     (
         [
             (header::CONTENT_TYPE, "text/html; charset=utf-8"),
@@ -60,7 +64,7 @@ fn page() -> Response {
                 "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'",
             ),
         ],
-        PAGE,
+        html,
     )
         .into_response()
 }
@@ -135,6 +139,24 @@ async fn state(State(ui): State<Ui>) -> Response {
         "card": app.card(&name),
     }))
     .into_response()
+}
+
+/// The joined session as the relay shows it, for the board view and the overlay.
+async fn board(State(ui): State<Ui>) -> Response {
+    let app = Arc::clone(&ui.app);
+    let view = tokio::task::spawn_blocking(move || app.board_view())
+        .await
+        .unwrap_or_default();
+    Json(view).into_response()
+}
+
+async fn overlay(State(ui): State<Ui>) -> Response {
+    Json(ui.app.settings().overlay).into_response()
+}
+
+async fn set_overlay(State(ui): State<Ui>, Json(body): Json<crate::settings::Overlay>) -> Response {
+    ui.app.set_overlay(body);
+    Json(ui.app.settings().overlay).into_response()
 }
 
 /// The "Turn on game telemetry" button: sets the Windows setting the game reads (see `telemetry`).

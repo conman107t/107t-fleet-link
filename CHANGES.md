@@ -7,6 +7,18 @@ this fork, newest first, alongside the per-file notices.
 
 ## Unreleased
 
+- `crates/fleet-command-app/`: a read-only Fleet board in the app's window (groups, subgroups and
+  unassigned people with life state, ship, seat, hull, shields and a health bar), from the
+  messages the relay already sends the app (`src/board.rs`, new). An overlay (`ui/overlay.html`,
+  new; `src/gui.rs`): a transparent, always-on-top, click-through window with one tile per
+  person, coloured by on-foot health with a bar, DOWNED flashing and DEAD greyed. The player picks
+  the groups (default: their own), the corner and the size on the control page (saved in
+  `settings.json`); Ctrl+Alt+O or the tray shows and hides it. Adds the `global-hotkey` crate
+  (MIT or Apache-2.0, the tray icon's makers).
+- `crates/fleet-command-app/src/app.rs`, `src/sender.rs`: the control page now shows the
+  session link's state (connecting, sending, stopped). It stayed on "not joined" because the
+  status was dropped when nothing was listening for it; sending itself was unaffected.
+
 - `crates/fleet-command-app/src/app.rs`: DEAD also ends without the game's respawn event (it did
   not come after waking in a hospital med bed): any change of the character's place after death
   (seated, on foot, EVA, another seat or crew role) counts as a respawn, unless the game reports

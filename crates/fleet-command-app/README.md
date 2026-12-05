@@ -30,9 +30,10 @@ Elsewhere the control page opens in the browser (for development). The release w
 | `sender` | The relay connection: a card each second, token renewal, reconnecting |
 | `ui` | The control page on 127.0.0.1, and the login callback |
 | `start` | Options, and starting everything above |
+| `board` | The joined session as the relay shows it, for the board view and the overlay |
 | `telemetry` | The "Turn on game telemetry" button: reads and sets the Windows setting 4.x needs |
 | `instance` | One app at a time; a second launch shows the first one's window |
-| `gui` (in the binary, Windows only) | The window, the tray icon and error dialogs |
+| `gui` (in the binary, Windows only) | The window, the overlay window, Ctrl+Alt+O, the tray icon and error dialogs |
 
 ## Safety
 
@@ -46,6 +47,10 @@ Elsewhere the control page opens in the browser (for development). The release w
 - **The control page is for this computer only.** It listens on 127.0.0.1, refuses requests that
   name another host (DNS rebinding), and its API needs a random key carried after `#` in the
   page's address, so other web pages cannot drive it.
+- **The board view and overlay show nothing new.** They use the messages the relay already sends
+  the app (the same ones the website's board gets, under the same Discord role check), kept in
+  memory only and cleared on leaving. The overlay is a separate click-through window over the
+  game, never anything inside it; the game must run in borderless windowed mode.
 - **Encrypted connections only.** The website must be `https://` and the relay `wss://` (plain
   addresses are allowed only on this computer, for testing).
 
