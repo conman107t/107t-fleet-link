@@ -120,7 +120,7 @@ pub async fn start(opts: &Options) -> Result<Started, String> {
             tracing::error!("the control page stopped: {e}");
         }
     });
-    tracing::info!("107T Fleet Command {} running", env!("CARGO_PKG_VERSION"));
+    tracing::info!("107T Fleet Command {} running", crate::version_text());
     Ok(Started {
         app,
         port,

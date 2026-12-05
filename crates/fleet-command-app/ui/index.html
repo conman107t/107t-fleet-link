@@ -51,7 +51,13 @@
   <section>
     <h2>Game</h2>
     <div class="row"><span id="game-dot" class="dot"></span><span id="game-text">Checking…</span></div>
-    <p class="note">The game must have telemetry turned on. Nothing is sent until you join a session.</p>
+    <div id="telemetry-off" hidden>
+      <p class="note">Star Citizen only shares its telemetry when a Windows setting is on. This turns it on for your Windows account (no administrator rights needed); you can do the same by hand with <code>setx GRPC_CLIENT_SERVER_ENABLED true</code>.</p>
+      <div class="row" style="margin-top:8px"><button class="primary" id="telemetry-on">Turn on game telemetry</button></div>
+      <p class="error" id="telemetry-error" hidden></p>
+    </div>
+    <p class="note" id="telemetry-restart" hidden>The game telemetry setting is on. If you are in the game and this still says waiting: fully quit the RSI Launcher (including its icon by the clock: right-click, Exit), start it again, then the game. The game reads the setting only when the launcher starts.</p>
+    <p class="note">Nothing is sent until you join a session.</p>
   </section>
 
   <section>
@@ -193,6 +199,9 @@ async function tick() {
   $("version").textContent = "v" + s.version;
   const g = { live: ["live", "Telemetry live"], waiting: ["wait", "Waiting for the game…"], idle: ["", "Not reading the game"] }[s.game];
   $("game-dot").className = "dot " + g[0]; $("game-text").textContent = g[1];
+  const needsGame = s.game !== "live";
+  $("telemetry-off").hidden = !(needsGame && s.telemetrySetting === "off");
+  $("telemetry-restart").hidden = !(needsGame && s.telemetrySetting === "on");
   const signedIn = !!s.account;
   $("signed-out").hidden = signedIn; $("signed-in").hidden = !signedIn;
   $("login-wait").hidden = !s.loggingIn;
@@ -241,6 +250,11 @@ async function loadSessions() {
   } catch (e) { showError(e); }
 }
 
+$("telemetry-on").addEventListener("click", () => {
+  $("telemetry-on").disabled = true;
+  $("telemetry-error").hidden = true;
+  api("/telemetry-on", {}).then(tick).catch((e) => { $("telemetry-error").textContent = "Could not turn it on: " + e.message; $("telemetry-error").hidden = false; }).finally(() => { $("telemetry-on").disabled = false; });
+});
 $("login").addEventListener("click", () => api("/login", {}).then(tick).catch(showError));
 $("logout").addEventListener("click", () => api("/logout", {}).then(tick).catch(showError));
 $("leave").addEventListener("click", () => api("/leave", {}).then(() => { tick(); loadSessions(); }).catch(showError));

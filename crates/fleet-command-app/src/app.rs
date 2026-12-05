@@ -6,12 +6,15 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use fleet_proto::card::{Card, FieldValue, Fields, Tone, card_fields};
+use fleet_proto::card::{Card, FieldValue, Fields, Life, Tone, card_fields};
 use fleet_proto::consent::{Subscription, filter_card};
 use sc_core::ControlCore;
+use sc_core::state::Freshness;
 use sc_core::state::StateModel;
 use sc_core::state::values::DASH;
-use sc_service::fleet::card::{LifeTracker, Sender, build_card, health_fraction};
+use sc_service::fleet::card::{
+    EVENT_RESPAWN, LifeTracker, REVIVED_AT, Sender, build_card, health_fraction,
+};
 use serde::Serialize;
 use tokio::sync::watch;
 
@@ -63,6 +66,8 @@ pub struct App {
     sender: Mutex<Option<watch::Sender<bool>>>,
     /// Follows the player's state from the game's events while the app runs.
     pub life: Arc<Mutex<LifeTracker>>,
+    /// Ends DEAD when the game sends no respawn event (see [`AfterDeath`]).
+    after_death: Mutex<AfterDeath>,
 }
 
 pub fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -90,6 +95,7 @@ impl App {
             link,
             sender: Mutex::new(None),
             life: Arc::new(Mutex::new(LifeTracker::default())),
+            after_death: Mutex::new(AfterDeath::default()),
         })
     }
 
@@ -141,7 +147,15 @@ impl App {
             .state()
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        life.observe_health(health_fraction(&state), now);
+        let health = health_fraction(&state);
+        life.observe_health(health, now);
+        if lock(&self.after_death).respawned(life.life(now), place_of(&state), health) {
+            // The same path as the game's own respawn event: RESPAWNED, then UP after 30 s.
+            let respawn =
+                serde_json::json!({ "events": { "events": [{ "type": EVENT_RESPAWN }] } });
+            life.observe_frame(&respawn, now);
+            tracing::info!("respawn seen without a respawn event: DEAD cleared");
+        }
         let sender = Sender {
             // The relay replaces these with the Discord id and name from the token.
             member: "me".to_owned(),
@@ -196,6 +210,67 @@ impl App {
     }
 }
 
+/// Where the player's character is: how it moves (seated, on foot, EVA), the seat's name and the
+/// crew role (pilot, gunner...).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Place {
+    pub locomotion: String,
+    pub seat: Option<String>,
+    pub role: Option<String>,
+}
+
+/// The character's place from fresh game state, if the game is reporting it.
+fn place_of(state: &StateModel) -> Option<Place> {
+    let text = |path: &str| {
+        let r = state.read(path, None);
+        r.value
+            .filter(|_| r.freshness == Freshness::Fresh)
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_owned)
+    };
+    Some(Place {
+        locomotion: text("actor.state.locomotion")?,
+        seat: text("actor.state.seat_name"),
+        role: text("actor.state.crew_role"),
+    })
+}
+
+/// The game does not always send a respawn event: waking up in a hospital med bed left players
+/// shown DEAD. So the app notes where the character was when DEAD began and takes them as
+/// respawned at any change after that: seated, on foot, EVA, another seat or another crew role.
+/// One guard: while the game reports health at zero (a body), it stays DEAD. Dying in a pilot
+/// seat and waking in a med bed counts, because the seat changes.
+#[derive(Debug, Default)]
+pub struct AfterDeath {
+    /// `Some` while DEAD: where the character was when it began (`None` inside if unknown).
+    at_death: Option<Option<Place>>,
+}
+
+impl AfterDeath {
+    /// Whether to take the player as respawned now.
+    pub fn respawned(&mut self, life: Life, place: Option<Place>, health: Option<f64>) -> bool {
+        if life != Life::Dead {
+            self.at_death = None;
+            return false;
+        }
+        let Some(at_death) = &self.at_death else {
+            self.at_death = Some(place);
+            return false;
+        };
+        let Some(now) = place else {
+            return false;
+        };
+        let moved = at_death.as_ref() != Some(&now);
+        // Unknown health does not block; health known to be low does.
+        let alive = health.is_none_or(|h| h >= REVIVED_AT);
+        if moved && alive {
+            self.at_death = None;
+            return true;
+        }
+        false
+    }
+}
+
 /// Card fields whose game value can be left out entirely, with where the game puts them.
 /// Star Citizen 4.x does not send hull health or shields at all; 5.0 does.
 const MAY_BE_UNREPORTED: [(&str, &str); 2] = [
@@ -242,6 +317,55 @@ mod tests {
         ]);
         hide_unreported(&mut fields, &state);
         fields
+    }
+
+    const SEATED: &str = "ACTOR_LOCOMOTION_STATE_SEATED";
+    const ON_FOOT: &str = "ACTOR_LOCOMOTION_STATE_ON_FOOT";
+    const EVA: &str = "ACTOR_LOCOMOTION_STATE_EVA";
+
+    fn place(locomotion: &str, seat: Option<&str>, role: Option<&str>) -> Option<Place> {
+        Some(Place {
+            locomotion: locomotion.to_owned(),
+            seat: seat.map(str::to_owned),
+            role: role.map(str::to_owned),
+        })
+    }
+
+    #[test]
+    fn a_med_bed_after_dying_in_a_pilot_seat_ends_dead() {
+        let mut w = AfterDeath::default();
+        let pilot = place(SEATED, Some("Pilot"), Some("ACTOR_CREW_ROLE_PILOT"));
+        assert!(!w.respawned(Life::Dead, pilot.clone(), Some(0.0)));
+        // The body stays put: still dead.
+        assert!(!w.respawned(Life::Dead, pilot, Some(0.0)));
+        // Awake in a med bed.
+        assert!(w.respawned(Life::Dead, place(SEATED, Some("Med bed"), None), Some(1.0)));
+    }
+
+    #[test]
+    fn any_change_counts_unless_health_reads_zero() {
+        let mut w = AfterDeath::default();
+        assert!(!w.respawned(Life::Dead, place(SEATED, Some("Pilot"), None), Some(0.0)));
+        // A body moving with health at zero stays dead.
+        assert!(!w.respawned(Life::Dead, place(ON_FOOT, None, None), Some(0.0)));
+        // No place reported: nothing to go on.
+        assert!(!w.respawned(Life::Dead, None, Some(1.0)));
+        // EVA with no health reading counts.
+        assert!(w.respawned(Life::Dead, place(EVA, None, None), None));
+    }
+
+    #[test]
+    fn a_new_crew_role_counts_and_leaving_dead_resets() {
+        let mut w = AfterDeath::default();
+        assert!(!w.respawned(Life::Dead, place(SEATED, Some("Seat"), None), None));
+        assert!(w.respawned(
+            Life::Dead,
+            place(SEATED, Some("Seat"), Some("ACTOR_CREW_ROLE_PILOT")),
+            Some(0.9)
+        ));
+        // Not dead: nothing to do, and the next death starts fresh.
+        assert!(!w.respawned(Life::Up, place(ON_FOOT, None, None), Some(1.0)));
+        assert!(!w.respawned(Life::Dead, place(ON_FOOT, None, None), Some(1.0)));
     }
 
     #[test]

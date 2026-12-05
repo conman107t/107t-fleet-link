@@ -162,7 +162,7 @@ fn show(window: &Window) {
 pub fn run(opts: &Options) -> ExitCode {
     let folder = settings::folder();
     init_logging(&folder);
-    tracing::info!("{TITLE} {} starting", env!("CARGO_PKG_VERSION"));
+    tracing::info!("{TITLE} {} starting", fleet_command_app::version_text());
     let guard = match instance::launch(&folder) {
         Ok(Launch::First(guard)) => guard,
         Ok(Launch::Second) => return ExitCode::SUCCESS,

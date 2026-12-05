@@ -7,6 +7,18 @@ this fork, newest first, alongside the per-file notices.
 
 ## Unreleased
 
+- `crates/fleet-command-app/src/app.rs`: DEAD also ends without the game's respawn event (it did
+  not come after waking in a hospital med bed): any change of the character's place after death
+  (seated, on foot, EVA, another seat or crew role) counts as a respawn, unless the game reports
+  health at zero. Uses Hardpoint's own respawn path (RESPAWNED, then UP).
+- `crates/fleet-command-app/build.rs`, `src/lib.rs`: the version shown in the app and its log
+  carries the build's commit, e.g. `0.1.0 (1ff208a)`.
+
+- `crates/fleet-command-app/src/telemetry.rs`: new. A "Turn on game telemetry" button in the app
+  sets the Windows user setting Star Citizen 4.x reads (`GRPC_CLIENT_SERVER_ENABLED=true`, through
+  Windows' own `setx`), only when the player clicks it; the app then tells them to restart the
+  RSI Launcher. The control page explains both steps while the game is not connected.
+
 - `.github/workflows/release.yml`: also uploads `fleet-command.exe` on its own (not zipped) as a
   second workflow artifact.
 

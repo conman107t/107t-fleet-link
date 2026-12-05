@@ -13,8 +13,14 @@ pub mod sender;
 pub mod settings;
 pub mod site;
 pub mod start;
+pub mod telemetry;
 pub mod ui;
 pub mod vault;
+
+/// The version with the build's commit, e.g. `0.1.0 (1ff208a)`, or `(local)` for local builds.
+pub fn version_text() -> String {
+    format!("{} ({})", env!("CARGO_PKG_VERSION"), env!("FC_BUILD"))
+}
 
 /// Random bytes as base64url, for login states, verifiers and the page key.
 pub fn random_text(bytes: usize) -> String {

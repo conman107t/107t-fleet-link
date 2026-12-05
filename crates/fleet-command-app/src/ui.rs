@@ -40,6 +40,7 @@ pub fn router(ui: Ui) -> Router {
         .route("/join", post(join))
         .route("/leave", post(leave))
         .route("/fields", post(fields))
+        .route("/telemetry-on", post(telemetry_on))
         .layer(middleware::from_fn_with_state(ui.clone(), require_key));
     Router::new()
         .route("/", get(|| async { page() }))
@@ -119,10 +120,14 @@ async fn state(State(ui): State<Ui>) -> Response {
         LinkStatus::Idle => "idle",
     };
     let name = account.as_ref().map(|a| a.name.clone()).unwrap_or_default();
+    let switch = tokio::task::spawn_blocking(crate::telemetry::status)
+        .await
+        .unwrap_or(crate::telemetry::Switch::Unsupported);
     Json(json!({
-        "version": env!("CARGO_PKG_VERSION"),
+        "version": crate::version_text(),
         "site": app.site.base(),
         "game": game,
+        "telemetrySetting": switch,
         "account": account.map(|a| json!({ "name": a.name, "expires": a.expires })),
         "loggingIn": crate::app::lock(&app.pending).is_some(),
         "link": *app.link.borrow(),
@@ -130,6 +135,23 @@ async fn state(State(ui): State<Ui>) -> Response {
         "card": app.card(&name),
     }))
     .into_response()
+}
+
+/// The "Turn on game telemetry" button: sets the Windows setting the game reads (see `telemetry`).
+async fn telemetry_on() -> Response {
+    match tokio::task::spawn_blocking(crate::telemetry::turn_on).await {
+        Ok(Ok(switch)) => Json(json!({ "telemetrySetting": switch })).into_response(),
+        Ok(Err(e)) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": e })),
+        )
+            .into_response(),
+        Err(_) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": "the setting could not be changed" })),
+        )
+            .into_response(),
+    }
 }
 
 async fn login(State(ui): State<Ui>) -> Response {

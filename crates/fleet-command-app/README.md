@@ -30,6 +30,7 @@ Elsewhere the control page opens in the browser (for development). The release w
 | `sender` | The relay connection: a card each second, token renewal, reconnecting |
 | `ui` | The control page on 127.0.0.1, and the login callback |
 | `start` | Options, and starting everything above |
+| `telemetry` | The "Turn on game telemetry" button: reads and sets the Windows setting 4.x needs |
 | `instance` | One app at a time; a second launch shows the first one's window |
 | `gui` (in the binary, Windows only) | The window, the tray icon and error dialogs |
 

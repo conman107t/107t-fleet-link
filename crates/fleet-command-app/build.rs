@@ -1,11 +1,20 @@
 // 107T Fleet Link: adapted from crates/sc-app/build.rs (Hardpoint): the bot's icon, and 107T Fleet
 // Command's name in the version information.
 //! On Windows targets, the exe's resources: the icon (Explorer, and the taskbar before the window
-//! sets its own) and the version information Explorer's Details tab shows.
+//! sets its own) and the version information Explorer's Details tab shows. On every target, the
+//! build's commit for the version shown in the app.
 use std::{env, fs, path::PathBuf};
 
 fn main() {
     println!("cargo:rerun-if-changed=assets/fleet-command.ico");
+    // Which commit this build is from (GitHub Actions sets GITHUB_SHA; local builds say "local"),
+    // shown next to the version so two builds of the same version can be told apart.
+    println!("cargo:rerun-if-env-changed=GITHUB_SHA");
+    let build = env::var("GITHUB_SHA")
+        .ok()
+        .filter(|sha| sha.len() >= 7 && sha.bytes().all(|b| b.is_ascii_hexdigit()))
+        .map_or_else(|| "local".to_owned(), |sha| sha[..7].to_owned());
+    println!("cargo:rustc-env=FC_BUILD={build}");
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }
