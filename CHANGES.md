@@ -7,6 +7,13 @@ this fork, newest first, alongside the per-file notices.
 
 ## Unreleased
 
+- `.github/workflows/release.yml`: also uploads `fleet-command.exe` on its own (not zipped) as a
+  second workflow artifact.
+
+- `crates/fleet-command-app/src/app.rs`: hull and shields the game does not send at all (Star
+  Citizen 4.x) go on the card as "no value" instead of the 0 Hardpoint's state model fills in,
+  so the board shows no bar rather than an empty one. Values the game does send are unchanged.
+
 - `.github/workflows/release.yml`: also builds `fleet-command-relay.exe`, the relay, for hosting
   it on a Windows server, with its checksum and build provenance.
 

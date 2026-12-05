@@ -6,9 +6,11 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use fleet_proto::card::{Card, card_fields};
+use fleet_proto::card::{Card, FieldValue, Fields, Tone, card_fields};
 use fleet_proto::consent::{Subscription, filter_card};
 use sc_core::ControlCore;
+use sc_core::state::StateModel;
+use sc_core::state::values::DASH;
 use sc_service::fleet::card::{LifeTracker, Sender, build_card, health_fraction};
 use serde::Serialize;
 use tokio::sync::watch;
@@ -151,6 +153,7 @@ impl App {
             consent: consent.clone(),
         };
         let mut card = build_card(&state, &life, now, &sender, &fields);
+        hide_unreported(&mut card.fields, &state);
         drop(state);
         drop(life);
         filter_card(&mut card, &consent, &wanted);
@@ -190,5 +193,74 @@ impl App {
             _ => LinkView::Off,
         };
         let _ = self.link.send(next);
+    }
+}
+
+/// Card fields whose game value can be left out entirely, with where the game puts them.
+/// Star Citizen 4.x does not send hull health or shields at all; 5.0 does.
+const MAY_BE_UNREPORTED: [(&str, &str); 2] = [
+    ("ship.hull", "vehicle.state.health"),
+    ("ship.shields", "vehicle.state.shields"),
+];
+
+/// Hardpoint's state model reads a value the game left out as 0, which would show as an empty
+/// hull or shield bar ("wrecked") on 4.x. A value the game does not send at all is sent as
+/// "no value" instead, so the board shows no bar. A value the game does send is kept, 0 too.
+/// (Edge case: the format leaves out a hull of exactly 0, so a destroyed hull shows no bar.)
+fn hide_unreported(fields: &mut Fields, state: &StateModel) {
+    for (id, value) in &mut fields.0 {
+        let unreported = MAY_BE_UNREPORTED
+            .iter()
+            .any(|(field, path)| field == id && state.read(path, None).value.is_none());
+        if unreported {
+            *value = FieldValue::text(DASH, Tone::Unknown);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn bar(fraction: f64) -> FieldValue {
+        FieldValue {
+            text: "0%".to_owned(),
+            tone: Tone::Bad,
+            fraction: Some(fraction),
+            items: None,
+        }
+    }
+
+    fn after(frame: serde_json::Value) -> Fields {
+        let mut state = StateModel::default();
+        state.ingest(&frame);
+        let mut fields = Fields(vec![
+            ("ship.name", FieldValue::text("Cutlass Black", Tone::Info)),
+            ("ship.shields", bar(0.0)),
+            ("ship.hull", bar(0.0)),
+        ]);
+        hide_unreported(&mut fields, &state);
+        fields
+    }
+
+    #[test]
+    fn values_a_4x_game_does_not_send_show_no_bar() {
+        let fields = after(json!({ "vehicle": { "state": { "name": "Cutlass Black" } } }));
+        for id in ["ship.shields", "ship.hull"] {
+            let v = fields.get(id).unwrap();
+            assert_eq!((v.text.as_str(), v.fraction), (DASH, None), "{id}");
+        }
+        assert_eq!(fields.get("ship.name").unwrap().text, "Cutlass Black");
+    }
+
+    #[test]
+    fn values_the_game_sends_are_kept_even_at_zero() {
+        let fields = after(json!({ "vehicle": { "state": {
+            "name": "Cutlass Black", "health": 0.4, "shields": { "faces": [0.0, 0.0] },
+        } } }));
+        // Shields down to 0 (the level left out, the shields message there) still shows a bar.
+        assert_eq!(fields.get("ship.shields").unwrap().fraction, Some(0.0));
+        assert_eq!(fields.get("ship.hull").unwrap().fraction, Some(0.0));
     }
 }
