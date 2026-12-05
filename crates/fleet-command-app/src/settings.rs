@@ -28,6 +28,28 @@ pub enum Corner {
     TopRight,
     BottomLeft,
     BottomRight,
+    /// Where the player dragged it ([`Overlay::position`]).
+    Custom,
+}
+
+/// A monitor in physical pixels, for placing the overlay.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Monitor {
+    pub x: i32,
+    pub y: i32,
+    pub w: u32,
+    pub h: u32,
+    pub scale: f64,
+}
+
+impl Monitor {
+    fn contains(&self, x: i32, y: i32) -> bool {
+        let (x, y) = (i64::from(x), i64::from(y));
+        x >= i64::from(self.x)
+            && y >= i64::from(self.y)
+            && x < i64::from(self.x) + i64::from(self.w)
+            && y < i64::from(self.y) + i64::from(self.h)
+    }
 }
 
 pub const OVERLAY_MIN_SIZE: f64 = 0.6;
@@ -43,6 +65,9 @@ pub struct Overlay {
     pub corner: Corner,
     /// Tile scale, 0.6 to 2.
     pub size: f64,
+    /// With [`Corner::Custom`]: the top-left corner the player dragged it to, in physical pixels
+    /// on the virtual desktop.
+    pub position: Option<[i32; 2]>,
 }
 
 impl Default for Overlay {
@@ -52,6 +77,7 @@ impl Default for Overlay {
             groups: Vec::new(),
             corner: Corner::default(),
             size: 1.0,
+            position: None,
         }
     }
 }
@@ -69,23 +95,39 @@ impl Overlay {
         self
     }
 
-    /// Where the overlay window goes on a monitor at (`x`, `y`), `w` by `h` physical pixels with
-    /// the given scale factor: a strip down the chosen side, as wide as the tiles. The page puts
-    /// the tiles at the strip's top or bottom.
-    pub fn placement(&self, x: i32, y: i32, w: u32, h: u32, scale: f64) -> (i32, i32, u32, u32) {
-        let wanted = (200.0 * self.size + 8.0) * scale;
-        let width = if wanted.is_finite() && wanted > 0.0 {
-            u32::try_from(wanted.round() as i64).unwrap_or(w).min(w)
-        } else {
-            w
-        };
-        let left = match self.corner {
-            Corner::TopLeft | Corner::BottomLeft => x,
-            Corner::TopRight | Corner::BottomRight => {
-                x.saturating_add(i32::try_from(w - width).unwrap_or(0))
+    /// Where the overlay window goes: a strip as wide as the tiles, down the chosen side of the
+    /// main monitor (the page puts the tiles at its top or bottom), or from the spot the player
+    /// dragged it to down to that monitor's bottom edge. A dragged spot that is on no monitor any
+    /// more (a screen was unplugged) falls back to the top right of the main one.
+    pub fn placement(&self, monitors: &[Monitor], primary: usize) -> Option<(i32, i32, u32, u32)> {
+        let width = |m: &Monitor| {
+            let wanted = (200.0 * self.size + 8.0) * m.scale;
+            if wanted.is_finite() && wanted > 0.0 {
+                u32::try_from(wanted.round() as i64).unwrap_or(m.w).min(m.w)
+            } else {
+                m.w
             }
         };
-        (left, y, width, h)
+        let offset = |n: u32| i32::try_from(n).unwrap_or(0);
+        if let (Corner::Custom, Some([px, py])) = (self.corner, self.position)
+            && let Some(m) = monitors.iter().find(|m| m.contains(px, py))
+        {
+            let w = width(m);
+            let min_h = (120.0 * m.scale).round() as i32;
+            let left = px.clamp(m.x, m.x + offset(m.w - w));
+            let top = py.clamp(m.y, (m.y + offset(m.h) - min_h).max(m.y));
+            let h = u32::try_from(m.y + offset(m.h) - top).unwrap_or(m.h);
+            return Some((left, top, w, h));
+        }
+        let m = monitors.get(primary).or_else(|| monitors.first())?;
+        let w = width(m);
+        let left = match self.corner {
+            Corner::TopLeft | Corner::BottomLeft => m.x,
+            Corner::TopRight | Corner::BottomRight | Corner::Custom => {
+                m.x.saturating_add(offset(m.w - w))
+            }
+        };
+        Some((left, m.y, w, m.h))
     }
 }
 
@@ -154,16 +196,39 @@ pub fn save(path: &Path, settings: &Settings) -> std::io::Result<()> {
 mod tests {
     #[test]
     fn overlay_sits_down_the_chosen_side() {
+        let main = Monitor {
+            x: 0,
+            y: 0,
+            w: 1920,
+            h: 1080,
+            scale: 1.0,
+        };
+        let left = Monitor {
+            x: -2560,
+            y: 0,
+            w: 2560,
+            h: 1440,
+            scale: 1.5,
+        };
         let mut o = Overlay::default();
         // Top right on a 1920x1080 monitor at 100%: a 208-pixel strip at the right edge.
-        assert_eq!(o.placement(0, 0, 1920, 1080, 1.0), (1712, 0, 208, 1080));
+        assert_eq!(o.placement(&[main], 0), Some((1712, 0, 208, 1080)));
         o.corner = Corner::BottomLeft;
         o.size = 2.0;
-        // A second monitor to the left, at 150%.
-        assert_eq!(
-            o.placement(-2560, 0, 2560, 1440, 1.5),
-            (-2560, 0, 612, 1440)
-        );
+        // A second monitor to the left, at 150%, as the main one.
+        assert_eq!(o.placement(&[main, left], 1), Some((-2560, 0, 612, 1440)));
+        // Dragged to the middle of the left monitor: from there down to its bottom.
+        o.corner = Corner::Custom;
+        o.size = 1.0;
+        o.position = Some([-1500, 400]);
+        assert_eq!(o.placement(&[main, left], 0), Some((-1500, 400, 312, 1040)));
+        // Hard against the right edge: kept on screen.
+        o.position = Some([1900, 1070]);
+        assert_eq!(o.placement(&[main, left], 0), Some((1712, 960, 208, 120)));
+        // That monitor is gone: back to the top right of the main one.
+        o.position = Some([-1500, 400]);
+        assert_eq!(o.placement(&[main], 0), Some((1712, 0, 208, 1080)));
+        assert_eq!(o.placement(&[], 0), None);
     }
 
     use super::*;

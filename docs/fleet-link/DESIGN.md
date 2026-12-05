@@ -102,6 +102,13 @@ The board is a page at `107tbot.org/fleet/<session>`. Organizer requirements **(
   version 1.
 - **One shared layout.** What organizers arrange is what everyone sees.
 
+**The app's Fleet tab (added 2026-12)** does the same without the website: start, join and
+reopen sessions (through the website's app API, under the same role checks), and for organizers
+add, rename and remove groups and subgroups, move people, promote organizers and end the session
+(through the relay, under the same organizer check). Moving and resizing group boxes stays on the
+website's grid; groups the app adds are placed on it the way the website places them. The website
+stays fully working alongside it.
+
 Built on gridstack.js (MIT), which Hardpoint and CIC already use for this, and Hardpoint's
 `unit-grid.js` layout logic (Apache 2.0, from cic-panel) where it fits the React page.
 

@@ -26,7 +26,7 @@ pub enum ClientMsg {
     Card {
         card: Card,
     },
-    /// Organizers, from the board.
+    /// Organizers, from the website's board or the app.
     AddGroup {
         name: String,
         #[serde(default)]

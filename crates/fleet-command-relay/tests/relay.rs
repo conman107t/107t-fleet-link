@@ -292,19 +292,29 @@ async fn members_cannot_change_the_layout() {
 }
 
 #[tokio::test]
-async fn the_app_cannot_change_the_layout_and_the_board_cannot_send_cards() {
+async fn organizers_can_change_the_layout_from_the_app_and_the_board_cannot_send_cards() {
     let env = start().await;
+    // An organizer's app may arrange the session, and every board sees it.
+    let (mut board, _, _) = env.join(ORGANIZER, ClientKind::Board).await;
     let (mut app, _, _) = env.join(ORGANIZER, ClientKind::App).await;
     send(
         &mut app,
         json!({ "type": "addGroup", "name": "X", "x": 0, "y": 0, "w": 6, "h": 4 }),
     )
     .await;
+    let seen = recv_type(&mut board, "layout").await.unwrap();
+    assert_eq!(seen["layout"]["groups"][0]["name"], "X");
+    // A member's app may not.
+    let (mut member_app, _, _) = env.join(MEMBER, ClientKind::App).await;
+    send(
+        &mut member_app,
+        json!({ "type": "removeGroup", "id": "g1" }),
+    )
+    .await;
     assert_eq!(
-        recv_type(&mut app, "refused").await.unwrap()["reason"],
-        "layout changes come from the board"
+        recv_type(&mut member_app, "refused").await.unwrap()["reason"],
+        "only organizers can change the layout"
     );
-    let (mut board, _, _) = env.join(ORGANIZER, ClientKind::Board).await;
     send(
         &mut board,
         json!({ "type": "card", "card": card(ORGANIZER) }),

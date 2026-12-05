@@ -25,6 +25,12 @@
   .tile.DOWNED { --c:#f87171; background:rgba(127,29,29,.85); animation:flash 1s steps(2, start) infinite; }
   .tile.DEAD { --c:#6b6b6b; background:rgba(40,40,40,.9); color:#cfcfcf; }
   .tile.off { opacity:.45; }
+  body.moving { outline:2px dashed #f2a93b; outline-offset:-2px; background:rgba(20,22,27,.35); }
+  .handle { display:flex; align-items:center; gap:8px; width:calc(170px * var(--s)); box-sizing:border-box;
+            background:#f2a93b; color:#14161b; font:700 calc(11px * var(--s)) "Segoe UI", system-ui, sans-serif;
+            padding:calc(5px * var(--s)) calc(8px * var(--s)); cursor:move; user-select:none; }
+  .handle span { flex:1; }
+  .handle button { font:inherit; border:0; background:#14161b; color:#f2a93b; padding:2px 8px; cursor:pointer; }
   @keyframes flash { 50% { background:rgba(20,22,27,.78); } }
 </style>
 </head>
@@ -36,8 +42,10 @@ const fromHash = new URLSearchParams(location.hash.slice(1)).get("k");
 if (fromHash) { sessionStorage.setItem("fleet-key", fromHash); history.replaceState(null, "", "/overlay"); }
 const KEY = sessionStorage.getItem("fleet-key") || "";
 
-async function api(path) {
-  const res = await fetch("/api" + path, { headers: { "x-fleet-key": KEY } });
+async function api(path, body) {
+  const res = await fetch("/api" + path, body === undefined
+    ? { headers: { "x-fleet-key": KEY } }
+    : { method: "POST", headers: { "x-fleet-key": KEY, "content-type": "application/json" }, body: JSON.stringify(body) });
   if (!res.ok) throw new Error("error " + res.status);
   return res.json();
 }
@@ -66,8 +74,20 @@ function shownGroups(b, settings) {
 
 function draw(b, settings) {
   document.body.style.setProperty("--s", settings.size);
-  document.body.className = (settings.corner.endsWith("right") ? "right " : "") + (settings.corner.startsWith("bottom") ? "bottom" : "");
+  // While being moved the tiles start at the top left, under the drag handle.
+  const moving = settings.moving === true;
+  document.body.className = moving ? "moving" : (settings.corner.endsWith("right") ? "right " : "") + (settings.corner.startsWith("bottom") ? "bottom" : "");
   document.body.textContent = "";
+  if (moving) {
+    const h = el("div", undefined, "handle");
+    h.append(el("span", "\u2725 Drag to move"));
+    const done = el("button", "Done");
+    done.addEventListener("click", () => api("/overlay/move", { moving: false }).then(tick, () => {}));
+    h.append(done);
+    // The app's window does the dragging (the page asks it; it accepts nothing else).
+    h.addEventListener("mousedown", (e) => { if (e.button === 0 && e.target.tagName !== "BUTTON" && window.ipc) window.ipc.postMessage("drag"); });
+    document.body.append(h);
+  }
   if (!b.session) { document.body.append(el("div", "107T · not in a session", "title")); return; }
   const members = Object.fromEntries((b.members || []).map((m) => [m.member, m]));
   for (const g of shownGroups(b, settings)) {

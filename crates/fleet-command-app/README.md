@@ -30,7 +30,7 @@ Elsewhere the control page opens in the browser (for development). The release w
 | `sender` | The relay connection: a card each second, token renewal, reconnecting |
 | `ui` | The control page on 127.0.0.1, and the login callback |
 | `start` | Options, and starting everything above |
-| `board` | The joined session as the relay shows it, for the board view and the overlay |
+| `board` | The joined session as the relay shows it (Fleet tab, overlay), and organizer actions |
 | `telemetry` | The "Turn on game telemetry" button: reads and sets the Windows setting 4.x needs |
 | `instance` | One app at a time; a second launch shows the first one's window |
 | `gui` (in the binary, Windows only) | The window, the overlay window, Ctrl+Alt+O, the tray icon and error dialogs |
@@ -47,6 +47,9 @@ Elsewhere the control page opens in the browser (for development). The release w
 - **The control page is for this computer only.** It listens on 127.0.0.1, refuses requests that
   name another host (DNS rebinding), and its API needs a random key carried after `#` in the
   page's address, so other web pages cannot drive it.
+- **Organizer tools need organizer rights.** The Fleet tab's group and session changes go to the
+  relay, which accepts them only from the session's organizers, exactly as from the website.
+  Starting and reopening sessions go through the website, which re-checks Discord roles.
 - **The board view and overlay show nothing new.** They use the messages the relay already sends
   the app (the same ones the website's board gets, under the same Discord role check), kept in
   memory only and cleared on leaving. The overlay is a separate click-through window over the

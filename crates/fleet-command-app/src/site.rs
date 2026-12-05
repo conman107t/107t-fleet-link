@@ -76,6 +76,14 @@ pub fn check_site(url: &str) -> Result<String, String> {
     }
 }
 
+/// A Discord server id: digits only, so it is safe in an address.
+fn check_guild(guild: &str) -> Result<(), SiteError> {
+    if guild.is_empty() || guild.len() > 20 || !guild.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(SiteError::NotFound);
+    }
+    Ok(())
+}
+
 impl Site {
     pub fn new(base: &str) -> Result<Self, String> {
         let base = check_site(base)?;
@@ -156,19 +164,61 @@ impl Site {
         serde_json::from_value(v["servers"].clone()).map_err(|e| SiteError::Refused(e.to_string()))
     }
 
+    /// Open sessions to join, and ended ones (until the nightly clear) that their organizers can
+    /// reopen. An older website sends no ended list: that is an empty one.
     pub async fn sessions(
         &self,
         account: &Account,
         guild: &str,
-    ) -> Result<Vec<SessionInfo>, SiteError> {
-        if !guild.bytes().all(|b| b.is_ascii_digit()) || guild.is_empty() || guild.len() > 20 {
-            return Err(SiteError::NotFound);
-        }
+    ) -> Result<(Vec<SessionInfo>, Vec<SessionInfo>), SiteError> {
+        check_guild(guild)?;
         let path = format!("/api/fleet/app/sessions?guild={guild}");
         let v = self
             .call(reqwest::Method::GET, &path, Some(account), None)
             .await?;
-        serde_json::from_value(v["sessions"].clone()).map_err(|e| SiteError::Refused(e.to_string()))
+        let open = serde_json::from_value(v["sessions"].clone())
+            .map_err(|e| SiteError::Refused(e.to_string()))?;
+        let ended = serde_json::from_value(v["ended"].clone()).unwrap_or_default();
+        Ok((open, ended))
+    }
+
+    /// Starts a session, as the website's Start button does; the player becomes its organizer.
+    pub async fn create_session(
+        &self,
+        account: &Account,
+        guild: &str,
+        name: &str,
+    ) -> Result<SessionInfo, SiteError> {
+        check_guild(guild)?;
+        let v = self
+            .call(
+                reqwest::Method::POST,
+                "/api/fleet/app/sessions",
+                Some(account),
+                Some(json!({ "guild": guild, "name": name })),
+            )
+            .await?;
+        let mut session = v["session"].clone();
+        session["createdAt"] = json!(0);
+        serde_json::from_value(session).map_err(|e| SiteError::Refused(e.to_string()))
+    }
+
+    /// Reopens an ended session (its organizers only, checked by the website).
+    pub async fn reopen_session(
+        &self,
+        account: &Account,
+        guild: &str,
+        session: &str,
+    ) -> Result<(), SiteError> {
+        check_guild(guild)?;
+        self.call(
+            reqwest::Method::POST,
+            "/api/fleet/app/sessions/reopen",
+            Some(account),
+            Some(json!({ "guild": guild, "session": session })),
+        )
+        .await
+        .map(|_| ())
     }
 
     pub async fn token(

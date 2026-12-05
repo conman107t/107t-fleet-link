@@ -52,6 +52,18 @@
   .bar { height:4px; background:#262a31; margin-top:3px; } .bar > i { display:block; height:100%; }
   .overlay-groups { display:flex; flex-wrap:wrap; gap:4px 16px; margin:8px 0; }
   input[type=range] { accent-color:var(--primary); }
+  nav.tabs { display:flex; gap:0; border-bottom:1px solid var(--border); padding:0 22px; }
+  nav.tabs button { border:0; border-bottom:2px solid transparent; padding:10px 16px; color:var(--muted); }
+  nav.tabs button.on { color:var(--primary); border-bottom-color:var(--primary); }
+  main[hidden] { display:none; }
+  input[type=text] { background:#23262d; color:var(--fg); border:1px solid var(--border); padding:7px; font:inherit; min-width:180px; }
+  .group h4 .tools { display:flex; gap:4px; }
+  .group h4 .tools button, .person button.small { padding:1px 6px; font-size:10px; letter-spacing:.05em; }
+  .person select { min-width:0; padding:2px; font-size:11px; margin-top:4px; }
+  .org-bar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:12px; }
+  .org-bar .spacer { flex:1; }
+  .notice { color:var(--warn); margin:0 0 10px; font-size:12px; }
+  .badge { font:600 9px ui-monospace, Consolas, monospace; color:var(--primary); border:1px solid #4a3d22; padding:0 3px; margin-left:4px; }
 </style>
 </head>
 <body>
@@ -59,7 +71,11 @@
   <h1>107T Fleet Command</h1>
   <small id="version"></small>
 </header>
-<main>
+<nav class="tabs">
+  <button id="tab-btn-status" class="on">Status</button>
+  <button id="tab-btn-fleet">Fleet</button>
+</nav>
+<main id="tab-status">
   <p class="note" id="tray-hint" hidden style="margin-top:0">Closing this window keeps 107T Fleet Command running in the tray (by the clock), still sending. To stop, right-click the tray icon and choose Quit.</p>
   <section>
     <h2>Game</h2>
@@ -99,13 +115,45 @@
         <button id="refresh">Refresh</button>
       </div>
       <ul class="sessions" id="sessions" hidden></ul>
-      <p class="note" id="no-sessions" hidden>No open sessions in this server. An organizer starts one on 107tbot.org.</p>
+      <p class="note" id="no-sessions" hidden>No open sessions in this server yet. Start one below.</p>
+      <div class="row" id="start-row" style="margin-top:12px" hidden>
+        <input type="text" id="new-session" maxlength="60" placeholder="New session name, e.g. Mining run">
+        <button id="start-session">Start a session</button>
+      </div>
+      <div id="ended-box" hidden>
+        <p class="note">Ended sessions (until the nightly clear). Their organizers can reopen them:</p>
+        <ul class="sessions" id="ended"></ul>
+      </div>
     </div>
     <p class="error" id="session-error" hidden></p>
   </section>
 
-  <section class="wide" id="board-box" hidden>
+  <section>
+    <h2>What I send</h2>
+    <div class="fields" id="fields"></div>
+    <p class="note">Turned-off items never leave this computer. Changes apply straight away.</p>
+  </section>
+
+  <section>
+    <h2>My card right now</h2>
+    <table id="card"></table>
+    <p class="note" id="card-note"></p>
+  </section>
+</main>
+<main id="tab-fleet" hidden>
+  <section class="wide" id="fleet-empty">
     <h2>Fleet</h2>
+    <p class="muted" style="margin:0">Join or start a session on the Status tab to see the fleet here.</p>
+  </section>
+  <section class="wide" id="board-box" hidden>
+    <h2>Fleet <span class="muted" id="board-session" style="letter-spacing:.1em"></span></h2>
+    <p class="notice" id="board-notice" hidden></p>
+    <div class="org-bar" id="org-bar" hidden>
+      <input type="text" id="new-group" maxlength="40" placeholder="New group name">
+      <button id="add-group">Add group</button>
+      <span class="spacer"></span>
+      <button class="danger" id="end-session">End session for everyone</button>
+    </div>
     <div class="groups" id="board"></div>
     <p class="note" id="board-note"></p>
   </section>
@@ -120,25 +168,16 @@
       <select id="ov-corner" style="min-width:140px">
         <option value="top-left">Top left</option><option value="top-right">Top right</option>
         <option value="bottom-left">Bottom left</option><option value="bottom-right">Bottom right</option>
+        <option value="custom">Where I dragged it</option>
       </select>
+      <button id="ov-move">Move overlay</button>
       <span class="muted" style="margin-left:12px">Size</span>
       <input type="range" id="ov-size" min="0.6" max="2" step="0.1">
       <span id="ov-size-text" class="muted"></span>
     </div>
-    <p class="note">Star Citizen must run in <strong>borderless windowed</strong> mode for the overlay to show over it (in exclusive full screen nothing can). The overlay never touches the game itself; clicks go straight through it.</p>
+    <p class="note">Star Citizen must run in <strong>borderless windowed</strong> mode for the overlay to show over it (in exclusive full screen nothing can). The overlay never touches the game itself; clicks go straight through it. <strong>Move overlay</strong> lets you drag it anywhere (away from the game's own corner readouts); click Done on it or here when it is in place.</p>
   </section>
 
-  <section>
-    <h2>What I send</h2>
-    <div class="fields" id="fields"></div>
-    <p class="note">Turned-off items never leave this computer. Changes apply straight away.</p>
-  </section>
-
-  <section>
-    <h2>My card right now</h2>
-    <table id="card"></table>
-    <p class="note" id="card-note"></p>
-  </section>
 </main>
 <script>
 "use strict";
@@ -271,9 +310,10 @@ async function loadSessions() {
   const guild = $("server").value;
   const list = $("sessions");
   list.textContent = ""; list.hidden = true; $("no-sessions").hidden = true;
+  $("ended").textContent = ""; $("ended-box").hidden = true; $("start-row").hidden = !guild;
   if (!guild) return;
   try {
-    const { sessions } = await api("/sessions?guild=" + encodeURIComponent(guild));
+    const { sessions, ended } = await api("/sessions?guild=" + encodeURIComponent(guild));
     $("no-sessions").hidden = sessions.length > 0;
     list.hidden = sessions.length === 0;
     const guildName = $("server").selectedOptions[0].textContent;
@@ -284,8 +324,45 @@ async function loadSessions() {
       li.append(el("span", ses.name), join);
       list.append(li);
     }
+    $("ended-box").hidden = !(ended && ended.length);
+    for (const ses of ended || []) {
+      const li = el("li");
+      const reopen = el("button", "Reopen");
+      reopen.addEventListener("click", () => api("/sessions/reopen", { guild, session: ses.id }).then(loadSessions).catch(showError));
+      li.append(el("span", ses.name, "muted"), reopen);
+      $("ended").append(li);
+    }
   } catch (e) { showError(e); }
 }
+
+function startSession() {
+  const guild = $("server").value;
+  const name = $("new-session").value.trim();
+  if (!guild) return;
+  if (!name) { showError(new Error("Give the session a name first.")); return; }
+  const guildName = $("server").selectedOptions[0].textContent;
+  $("start-session").disabled = true;
+  // Started through the website (it checks your Discord roles), then joined straight away.
+  api("/sessions/new", { guild, name })
+    .then(({ session }) => { $("new-session").value = ""; return api("/join", { guild, guildName, session: session.id, sessionName: session.name }); })
+    .then(() => { tick(); showTab("fleet"); })
+    .catch(showError)
+    .finally(() => { $("start-session").disabled = false; });
+}
+$("start-session").addEventListener("click", startSession);
+$("new-session").addEventListener("keydown", (e) => { if (e.key === "Enter") startSession(); });
+
+// Tabs ------------------------------------------------------------------------------------------
+function showTab(name) {
+  for (const t of ["status", "fleet"]) {
+    $("tab-" + t).hidden = t !== name;
+    $("tab-btn-" + t).classList.toggle("on", t === name);
+  }
+  sessionStorage.setItem("fleet-tab", name);
+}
+$("tab-btn-status").addEventListener("click", () => showTab("status"));
+$("tab-btn-fleet").addEventListener("click", () => showTab("fleet"));
+showTab(sessionStorage.getItem("fleet-tab") === "fleet" ? "fleet" : "status");
 
 $("telemetry-on").addEventListener("click", () => {
   $("telemetry-on").disabled = true;
@@ -329,21 +406,86 @@ function person(m, card) {
 }
 
 let lastBoard = null;
-function drawBoard(b) {
+/** An organizer action, sent through the app's own relay connection (the relay checks you may). */
+function act(action) { return api("/fleet", action).catch(showFleetError); }
+let fleetErrorUntil = 0;
+function showFleetError(e) { const p = $("board-notice"); p.textContent = e.message; p.hidden = false; fleetErrorUntil = Date.now() + 6000; }
+
+function groupHeader(g, b, groups) {
+  const h = el("h4");
+  h.append(el("span", g.name));
+  if (!b.organizer) return h;
+  const tools = el("span", undefined, "tools");
+  const rename = el("button", "Rename");
+  rename.addEventListener("click", () => {
+    const input = el("input"); input.type = "text"; input.maxLength = 40; input.value = g.name; input.style.minWidth = "0"; input.style.width = "100%";
+    const done = () => { const name = input.value.trim(); if (name && name !== g.name) act({ type: "renameGroup", id: g.id, name }); input.blur(); };
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter") done(); if (e.key === "Escape") input.blur(); });
+    input.addEventListener("blur", () => setTimeout(() => drawBoard(lastBoard, true), 0));
+    h.textContent = ""; h.append(input); input.focus(); input.select();
+  });
+  tools.append(rename);
+  if (!g.parent) {
+    const sub = el("button", "+ Sub");
+    sub.title = "Add a subgroup";
+    sub.addEventListener("click", () => act({ type: "addGroup", parent: g.id }));
+    tools.append(sub);
+  }
+  const remove = el("button", "\u00d7");
+  remove.title = "Remove this group (its people become Unassigned)";
+  remove.addEventListener("click", () => { if (confirm(`Remove "${g.name}"? Its people become Unassigned.`)) act({ type: "removeGroup", id: g.id }); });
+  tools.append(remove);
+  h.append(tools);
+  return h;
+}
+
+/** A person row, with "Move to" and "Make organizer" for organizers. */
+function personRow(m, b, groups) {
+  const row = person(m, b.cards[m.member]);
+  const isOrg = (b.organizers || []).includes(m.member);
+  if (isOrg) row.querySelector(".top span").append(el("span", "ORG", "badge"));
+  if (!b.organizer) return row;
+  const tools = el("div", undefined, "row");
+  const sel = el("select");
+  sel.append(new Option("Unassigned", ""));
+  for (const g of groups) {
+    const parent = g.parent && groups.find((p) => p.id === g.parent);
+    sel.append(new Option(parent ? parent.name + " \u203a " + g.name : g.name, g.id));
+  }
+  sel.value = (b.assignments || {})[m.member] || "";
+  sel.addEventListener("change", () => { act({ type: "assign", member: m.member, group: sel.value || null }); sel.blur(); });
+  tools.append(sel);
+  if (!isOrg) {
+    const promote = el("button", "Make organizer", "small");
+    promote.addEventListener("click", () => { if (confirm(`Make ${m.name} an organizer of this session?`)) act({ type: "promote", member: m.member }); });
+    tools.append(promote);
+  }
+  row.append(tools);
+  return row;
+}
+
+function drawBoard(b, force) {
   lastBoard = b;
-  const box = $("board"); box.textContent = "";
+  const box = $("board");
+  // Not while you are choosing from a list or typing a name in it.
+  if (!force && box.contains(document.activeElement) && document.activeElement !== document.body) return;
+  box.textContent = "";
+  $("board-session").textContent = b.session ? "\u00b7 " + b.session : "";
+  $("org-bar").hidden = !b.organizer;
+  if (b.notice) { $("board-notice").textContent = "The relay said: " + b.notice; $("board-notice").hidden = false; }
+  else if (Date.now() > fleetErrorUntil) $("board-notice").hidden = true;
   const members = Object.fromEntries((b.members || []).map((m) => [m.member, m]));
   const inGroup = (id) => Object.entries(b.assignments || {}).filter(([, g]) => g === id).map(([m]) => members[m] || { member: m, name: m, connected: false });
   const groups = b.groups || [];
   const ids = new Set(groups.map((g) => g.id));
   for (const g of groups.filter((g) => !g.parent)) {
     const div = el("div", undefined, "group");
-    const h = el("h4"); h.append(el("span", g.name)); div.append(h);
-    for (const m of inGroup(g.id)) div.append(person(m, b.cards[m.member]));
+    div.append(groupHeader(g, b, groups));
+    for (const m of inGroup(g.id)) div.append(personRow(m, b, groups));
     for (const sub of groups.filter((c) => c.parent === g.id)) {
       const sd = el("div", undefined, "group sub");
-      const sh = el("h4"); sh.append(el("span", sub.name)); sd.append(sh);
-      for (const m of inGroup(sub.id)) sd.append(person(m, b.cards[m.member]));
+      sd.append(groupHeader(sub, b, groups));
+      for (const m of inGroup(sub.id)) sd.append(personRow(m, b, groups));
       div.append(sd);
     }
     box.append(div);
@@ -352,11 +494,23 @@ function drawBoard(b) {
   if (unassigned.length) {
     const div = el("div", undefined, "group");
     const h = el("h4"); h.append(el("span", "Unassigned")); div.append(h);
-    for (const m of unassigned) div.append(person(m, b.cards[m.member]));
+    for (const m of unassigned) div.append(personRow(m, b, groups));
     box.append(div);
   }
-  $("board-note").textContent = groups.length ? "Read only: organizers arrange groups on 107tbot.org." : "No groups yet: organizers add them on 107tbot.org.";
+  $("board-note").textContent = b.organizer
+    ? "You are an organizer: changes here reach everyone, on 107tbot.org too."
+    : groups.length ? "Read only: the session's organizers arrange the groups." : "No groups yet: an organizer adds them.";
 }
+
+function addGroup() {
+  const name = $("new-group").value.trim();
+  act({ type: "addGroup", name }).then(() => { $("new-group").value = ""; });
+}
+$("add-group").addEventListener("click", addGroup);
+$("new-group").addEventListener("keydown", (e) => { if (e.key === "Enter") addGroup(); });
+$("end-session").addEventListener("click", () => {
+  if (confirm("End this session for everyone? Its organizers can reopen it until the nightly clear.")) act({ type: "endSession" });
+});
 
 let overlay = null;
 let overlayGroupsKey = "";
@@ -366,6 +520,8 @@ function drawOverlaySettings(b) {
   if (document.activeElement !== $("ov-corner")) $("ov-corner").value = overlay.corner;
   if (document.activeElement !== $("ov-size")) $("ov-size").value = overlay.size;
   $("ov-size-text").textContent = Math.round(overlay.size * 100) + "%";
+  $("ov-move").textContent = overlay.moving ? "Done moving" : "Move overlay";
+  $("ov-move").className = overlay.moving ? "primary" : "";
   const groups = (b && b.groups) || [];
   const key = JSON.stringify([groups.map((g) => [g.id, g.name]), overlay.groups]);
   if (key === overlayGroupsKey) return;
@@ -387,16 +543,21 @@ function drawOverlaySettings(b) {
 }
 function saveOverlay(change) {
   overlay = { ...overlay, ...change };
+  delete overlay.moving;
   api("/overlay", overlay).then((o) => { overlay = o; drawOverlaySettings(lastBoard); }).catch(showError);
 }
 $("ov-shown").addEventListener("change", () => saveOverlay({ shown: $("ov-shown").checked }));
 $("ov-corner").addEventListener("change", () => saveOverlay({ corner: $("ov-corner").value }));
 $("ov-size").addEventListener("input", () => { $("ov-size-text").textContent = Math.round($("ov-size").value * 100) + "%"; });
 $("ov-size").addEventListener("change", () => saveOverlay({ size: Number($("ov-size").value) }));
+$("ov-move").addEventListener("click", () => {
+  const moving = !(overlay && overlay.moving);
+  api("/overlay/move", { moving }).then((o) => { overlay = o; drawOverlaySettings(lastBoard); }).catch(showError);
+});
 
 async function tickBoard() {
   const joined = !$("joined").hidden;
-  $("board-box").hidden = !joined; $("overlay-box").hidden = !joined;
+  $("board-box").hidden = !joined; $("overlay-box").hidden = !joined; $("fleet-empty").hidden = joined;
   if (!joined) return;
   try {
     const [b, o] = await Promise.all([api("/board"), api("/overlay")]);

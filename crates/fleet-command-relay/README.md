@@ -22,10 +22,10 @@ the website) and the board on 107tbot.org connects to it; the Windows app comes 
 | From | Message | What it does |
 |---|---|---|
 | App | `card` | The player's card. The relay replaces its member and name with the token's |
-| Board, organizers | `addGroup`, `updateGroup`, `removeGroup` | Groups on the 24-column grid |
-| Board, organizers | `assign` | A person into a group, or back to Unassigned |
-| Board, organizers | `promote` | Makes another member an organizer of the session |
-| Board, organizers | `endSession` | Ends it for everyone |
+| Board or app, organizers | `addGroup`, `updateGroup`, `removeGroup` | Groups on the 24-column grid |
+| Board or app, organizers | `assign` | A person into a group, or back to Unassigned |
+| Board or app, organizers | `promote` | Makes another member an organizer of the session |
+| Board or app, organizers | `endSession` | Ends it for everyone |
 | Relay | `card`, `presence`, `layout`, `renewed`, `refused`, `ended` | Updates; `refused` keeps the connection open |
 
 Every session with nobody connected is deleted at midnight Eastern each night. Cards are never

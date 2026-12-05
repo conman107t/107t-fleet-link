@@ -7,6 +7,17 @@ this fork, newest first, alongside the per-file notices.
 
 ## Unreleased
 
+- `crates/fleet-command-relay/src/hub.rs`: organizers' layout changes (groups, assignments,
+  promote, end session) are accepted from the app as well as the website's board; the organizer
+  check is unchanged. Test and README updated.
+- `crates/fleet-command-app/`: the control page has a Status tab and a Fleet tab. Start a session
+  and reopen ended ones from the app (through new website endpoints, same role checks); in the
+  Fleet tab, organizers add, rename and remove groups and subgroups, move people, make organizers
+  and end the session, sent over the app's relay connection (`src/board.rs` builds only those
+  messages; `src/sender.rs` sends them). The overlay can be dragged anywhere ("Move overlay", then
+  Done), remembered across restarts, with multi-monitor placement and a fallback when that
+  screen is gone (`src/settings.rs`, `src/gui.rs`, `ui/overlay.html`).
+
 - `crates/fleet-command-app/`: a read-only Fleet board in the app's window (groups, subgroups and
   unassigned people with life state, ship, seat, hull, shields and a health bar), from the
   messages the relay already sends the app (`src/board.rs`, new). An overlay (`ui/overlay.html`,

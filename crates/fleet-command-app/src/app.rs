@@ -71,6 +71,10 @@ pub struct App {
     after_death: Mutex<AfterDeath>,
     /// The joined session as the relay shows it, for the board view and the overlay.
     pub board: Mutex<Board>,
+    /// Organizer actions waiting for the relay connection, while there is one.
+    pub outbox: Mutex<Option<tokio::sync::mpsc::Sender<String>>>,
+    /// The overlay is being dragged into place (it takes the mouse until "Done"). Not saved.
+    pub overlay_moving: std::sync::atomic::AtomicBool,
 }
 
 pub fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -100,6 +104,8 @@ impl App {
             life: Arc::new(Mutex::new(LifeTracker::default())),
             after_death: Mutex::new(AfterDeath::default()),
             board: Mutex::new(Board::default()),
+            outbox: Mutex::new(None),
+            overlay_moving: std::sync::atomic::AtomicBool::new(false),
         })
     }
 
@@ -154,6 +160,16 @@ impl App {
             .account()
             .and_then(|a| serde_json::to_value(self.card(&a.name)).ok());
         lock(&self.board).view(own)
+    }
+
+    /// An organizer action from the Fleet tab, sent to the relay over the session connection.
+    /// The relay refuses it unless the player is one of the session's organizers.
+    pub fn fleet_action(&self, req: &serde_json::Value) -> Result<(), &'static str> {
+        let msg = lock(&self.board).action(req)?;
+        let outbox = lock(&self.outbox);
+        let tx = outbox.as_ref().ok_or("not connected to the session")?;
+        tx.try_send(msg.to_string())
+            .map_err(|_| "too many changes at once; try again")
     }
 
     /// This player's card right now: only fields they chose to send, built by Hardpoint's card

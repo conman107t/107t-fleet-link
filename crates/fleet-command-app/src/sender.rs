@@ -148,6 +148,9 @@ async fn once(app: &Arc<App>, target: &Target, stop: &mut watch::Receiver<bool>)
     });
     tracing::info!("sending to \"{}\"", target.session_name);
 
+    // The Fleet tab's organizer actions go out on this connection while it lasts.
+    let (out_tx, mut out_rx) = tokio::sync::mpsc::channel::<String>(16);
+    let _outbox = Outbox::open(app, out_tx);
     let mut tick = tokio::time::interval(CARD_EVERY);
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let renew = tokio::time::sleep(RENEW_EVERY);
@@ -160,6 +163,11 @@ async fn once(app: &Arc<App>, target: &Target, stop: &mut watch::Receiver<bool>)
                 let _ = ws.send(Message::text(json!({ "type": "bye" }).to_string())).await;
                 let _ = ws.close(None).await;
                 return End::Stopped;
+            }
+            Some(action) = out_rx.recv() => {
+                if ws.send(Message::text(action)).await.is_err() {
+                    return live_end("the relay closed the connection".into());
+                }
             }
             _ = tick.tick() => {
                 let card = app.card(&account.name);
@@ -206,6 +214,22 @@ async fn once(app: &Arc<App>, target: &Target, stop: &mut watch::Receiver<bool>)
                 }
             }
         }
+    }
+}
+
+/// Takes the organizer outbox away again when the connection ends, however it ends.
+struct Outbox<'a>(&'a Arc<App>);
+
+impl<'a> Outbox<'a> {
+    fn open(app: &'a Arc<App>, tx: tokio::sync::mpsc::Sender<String>) -> Self {
+        *crate::app::lock(&app.outbox) = Some(tx);
+        Self(app)
+    }
+}
+
+impl Drop for Outbox<'_> {
+    fn drop(&mut self) {
+        *crate::app::lock(&self.0.outbox) = None;
     }
 }
 

@@ -5,6 +5,7 @@
 //! Requests naming another host are refused, which stops DNS-rebinding tricks.
 
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use axum::extract::{Query, Request, State};
 use axum::http::{HeaderMap, StatusCode, header};
@@ -44,6 +45,10 @@ pub fn router(ui: Ui) -> Router {
         .route("/telemetry-on", post(telemetry_on))
         .route("/board", get(board))
         .route("/overlay", get(overlay).post(set_overlay))
+        .route("/overlay/move", post(move_overlay))
+        .route("/sessions/new", post(new_session))
+        .route("/sessions/reopen", post(reopen_session))
+        .route("/fleet", post(fleet_action))
         .layer(middleware::from_fn_with_state(ui.clone(), require_key));
     Router::new()
         .route("/", get(|| async { page(PAGE) }))
@@ -150,13 +155,96 @@ async fn board(State(ui): State<Ui>) -> Response {
     Json(view).into_response()
 }
 
+/// The overlay's settings, and whether it is being dragged into place.
+fn overlay_view(app: &App) -> Response {
+    let mut v = serde_json::to_value(app.settings().overlay).unwrap_or_default();
+    v["moving"] = json!(app.overlay_moving.load(Ordering::Relaxed));
+    Json(v).into_response()
+}
+
 async fn overlay(State(ui): State<Ui>) -> Response {
-    Json(ui.app.settings().overlay).into_response()
+    overlay_view(&ui.app)
 }
 
 async fn set_overlay(State(ui): State<Ui>, Json(body): Json<crate::settings::Overlay>) -> Response {
     ui.app.set_overlay(body);
-    Json(ui.app.settings().overlay).into_response()
+    overlay_view(&ui.app)
+}
+
+#[derive(Deserialize)]
+struct MoveBody {
+    moving: bool,
+}
+
+/// "Move overlay" and "Done": while moving, the overlay window takes the mouse so it can be
+/// dragged; the window saves where it ends up.
+async fn move_overlay(State(ui): State<Ui>, Json(body): Json<MoveBody>) -> Response {
+    ui.app.overlay_moving.store(body.moving, Ordering::Relaxed);
+    overlay_view(&ui.app)
+}
+
+#[derive(Deserialize)]
+struct NewSessionBody {
+    guild: String,
+    name: String,
+}
+
+/// Starts a session through the website (any member may; they become its organizer).
+async fn new_session(State(ui): State<Ui>, Json(body): Json<NewSessionBody>) -> Response {
+    let Some(account) = ui.app.account() else {
+        return site_error(&ui.app, &SiteError::SignInAgain);
+    };
+    let name: String = body
+        .name
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(60)
+        .collect();
+    match ui
+        .app
+        .site
+        .create_session(&account, &body.guild, name.trim())
+        .await
+    {
+        Ok(session) => Json(json!({ "session": session })).into_response(),
+        Err(e) => site_error(&ui.app, &e),
+    }
+}
+
+#[derive(Deserialize)]
+struct ReopenBody {
+    guild: String,
+    session: String,
+}
+
+/// Reopens an ended session through the website (its organizers only).
+async fn reopen_session(State(ui): State<Ui>, Json(body): Json<ReopenBody>) -> Response {
+    let Some(account) = ui.app.account() else {
+        return site_error(&ui.app, &SiteError::SignInAgain);
+    };
+    match ui
+        .app
+        .site
+        .reopen_session(&account, &body.guild, &body.session)
+        .await
+    {
+        Ok(()) => Json(json!({ "reopened": true })).into_response(),
+        // The website gives no reason, so that nobody can learn which sessions exist.
+        Err(SiteError::NotFound) => (
+            StatusCode::FORBIDDEN,
+            Json(json!({ "error": "only the session's organizers can reopen it" })),
+        )
+            .into_response(),
+        Err(e) => site_error(&ui.app, &e),
+    }
+}
+
+/// An organizer action from the Fleet tab, passed to the relay (which checks the player may).
+async fn fleet_action(State(ui): State<Ui>, Json(body): Json<serde_json::Value>) -> Response {
+    match ui.app.fleet_action(&body) {
+        Ok(()) => Json(json!({ "sent": true })).into_response(),
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response(),
+    }
 }
 
 /// The "Turn on game telemetry" button: sets the Windows setting the game reads (see `telemetry`).
@@ -212,7 +300,9 @@ async fn sessions(State(ui): State<Ui>, Query(q): Query<GuildQuery>) -> Response
         return site_error(&ui.app, &SiteError::SignInAgain);
     };
     match ui.app.site.sessions(&account, &q.guild).await {
-        Ok(sessions) => Json(json!({ "sessions": sessions })).into_response(),
+        Ok((sessions, ended)) => {
+            Json(json!({ "sessions": sessions, "ended": ended })).into_response()
+        }
         Err(e) => site_error(&ui.app, &e),
     }
 }

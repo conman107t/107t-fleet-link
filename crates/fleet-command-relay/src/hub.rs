@@ -333,10 +333,9 @@ impl Hub {
                 session.broadcast_except(from, &card);
                 After::Continue
             }
+            // Organizers may arrange the session from the website's
+            // board or from the app (it has its own Fleet tab); the organizer check is the same.
             layout_change => {
-                if claims.client != ClientKind::Board {
-                    return refuse("layout changes come from the board");
-                }
                 if !session.data.organizers.contains(user) {
                     return refuse("only organizers can change the layout");
                 }
