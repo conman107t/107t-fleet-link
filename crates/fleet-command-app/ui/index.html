@@ -9,6 +9,7 @@
 <style>
   :root { --bg:#14161b; --card:#1b1e24; --border:#353a44; --fg:#e6e3da; --muted:#9a978e; --primary:#f2a93b; --ok:#34d399; --warn:#fbbf24; --bad:#f87171; --info:#5bc0c9; }
   * { box-sizing: border-box; }
+  [hidden] { display:none !important; }
   body { margin:0; background:var(--bg); color:var(--fg); font:14px/1.45 system-ui, "Segoe UI", sans-serif; }
   header { border-bottom:1px solid var(--border); padding:14px 22px; display:flex; align-items:center; justify-content:space-between; }
   header h1 { margin:0; font:600 13px ui-monospace, Consolas, monospace; letter-spacing:.3em; text-transform:uppercase; color:var(--primary); }
@@ -39,16 +40,6 @@
   .ok { color:var(--ok); } .warn { color:var(--warn); } .bad { color:var(--bad); } .info { color:var(--fg); } .off, .unknown { color:var(--muted); }
   .note { margin-top:10px; font-size:12px; color:var(--muted); }
   .error { color:var(--bad); margin-top:8px; }
-  .groups { display:grid; gap:10px; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); }
-  .group { border:1px solid #4a3d22; background:#17191e; padding:8px; }
-  .group.sub { border-color:#2f4a4e; margin-top:8px; }
-  .group h4 { margin:0 0 6px; font:600 11px ui-monospace, Consolas, monospace; letter-spacing:.15em; text-transform:uppercase; display:flex; justify-content:space-between; gap:6px; }
-  .person { border-top:1px solid #262a31; padding:5px 0; font-size:12px; }
-  .person .top { display:flex; justify-content:space-between; gap:6px; }
-  .person .sub { color:var(--muted); font:11px ui-monospace, Consolas, monospace; }
-  .life { font:600 10px ui-monospace, Consolas, monospace; letter-spacing:.1em; padding:0 4px; border:1px solid var(--border); }
-  .life.UP { color:var(--ok); border-color:#1f5f4a; } .life.DOWNED { color:var(--bad); border-color:#7f2f2f; }
-  .life.DEAD { color:#cfcfcf; background:#3a3a3a; } .life.RESPAWNED { color:var(--info); border-color:#2f5f63; }
   .bar { height:4px; background:#262a31; margin-top:3px; } .bar > i { display:block; height:100%; }
   .overlay-groups { display:flex; flex-wrap:wrap; gap:4px 16px; margin:8px 0; }
   input[type=range] { accent-color:var(--primary); }
@@ -57,13 +48,58 @@
   nav.tabs button.on { color:var(--primary); border-bottom-color:var(--primary); }
   main[hidden] { display:none; }
   input[type=text] { background:#23262d; color:var(--fg); border:1px solid var(--border); padding:7px; font:inherit; min-width:180px; }
-  .group h4 .tools { display:flex; gap:4px; }
-  .group h4 .tools button, .person button.small { padding:1px 6px; font-size:10px; letter-spacing:.05em; }
-  .person select { min-width:0; padding:2px; font-size:11px; margin-top:4px; }
-  .org-bar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:12px; }
-  .org-bar .spacer { flex:1; }
   .notice { color:var(--warn); margin:0 0 10px; font-size:12px; }
-  .badge { font:600 9px ui-monospace, Consolas, monospace; color:var(--primary); border:1px solid #4a3d22; padding:0 3px; margin-left:4px; }
+  /* The Fleet tab: the website's board, using the whole window. */
+  main#tab-fleet { max-width:none; display:block; padding:16px 22px 40px; }
+  main#tab-fleet > section { margin-bottom:16px; }
+  .fb-head { display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:12px; margin-bottom:12px; }
+  .fb-head .eyebrow { font:10px ui-monospace, Consolas, monospace; letter-spacing:.3em; text-transform:uppercase; color:var(--muted); margin:0; }
+  .fb-head h3 { margin:4px 0; font-size:20px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; }
+  .fb-head .meta { font:12px ui-monospace, Consolas, monospace; color:var(--muted); display:flex; gap:12px; margin:0; }
+  .org-bar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .alerts { display:flex; flex-wrap:wrap; gap:6px; align-items:center; border:1px solid #7f2f2f; background:rgba(248,113,113,.1); padding:6px 12px; margin-bottom:12px; }
+  .alerts .life { padding:1px 6px; font-size:11px; }
+  .unassigned { border:1px dashed var(--border); background:rgba(27,30,36,.5); padding:10px; margin-bottom:10px; }
+  .unassigned.over, .gbox.over { outline:2px solid var(--primary); outline-offset:-2px; }
+  .label { font:10px ui-monospace, Consolas, monospace; letter-spacing:.25em; text-transform:uppercase; color:var(--muted); margin:0 0 8px; }
+  .cards { display:flex; flex-wrap:wrap; gap:8px; align-content:flex-start; }
+  .zoom { display:flex; justify-content:flex-end; align-items:center; gap:8px; margin-bottom:6px; font:10px ui-monospace, Consolas, monospace; letter-spacing:.2em; text-transform:uppercase; color:var(--muted); }
+  .zoom button { padding:2px 8px; letter-spacing:0; }
+  .grid-wrap { overflow-x:auto; overflow-y:hidden; }
+  #zoom-box { transform-origin:0 0; }
+  .grid { position:relative; min-width:960px; border:1px solid var(--border); background-color:rgba(20,22,27,.4); }
+  .grid.org { background-image:linear-gradient(to right, rgba(53,58,68,.35) 1px, transparent 1px), linear-gradient(to bottom, rgba(53,58,68,.35) 1px, transparent 1px); }
+  .grid .empty { position:absolute; left:0; right:0; top:40px; text-align:center; color:var(--muted); font-size:13px; }
+  .gbox { position:absolute; display:flex; flex-direction:column; overflow:hidden; border:1px solid rgba(242,169,59,.4); background:rgba(27,30,36,.92); }
+  .gbox.sub { z-index:1; border-color:rgba(91,192,201,.5); background:var(--card); }
+  .gbox.dragging { opacity:.8; box-shadow:0 0 0 1px var(--primary); z-index:5; }
+  .ghead { height:30px; flex-shrink:0; display:flex; align-items:center; gap:8px; padding:0 8px; border-bottom:1px solid rgba(53,58,68,.7); background:rgba(242,169,59,.1); }
+  .gbox.sub .ghead { background:rgba(91,192,201,.1); }
+  .org .ghead { cursor:move; user-select:none; touch-action:none; }
+  .ghead .grip { color:var(--muted); font-size:11px; }
+  .ghead .gname { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font:11px ui-monospace, Consolas, monospace; letter-spacing:.15em; text-transform:uppercase; }
+  .ghead input { min-width:0; flex:1; padding:1px 4px; font-size:12px; }
+  .ghead .roll { margin-left:auto; display:flex; gap:6px; flex-shrink:0; font:10px ui-monospace, Consolas, monospace; color:var(--muted); }
+  .ghead .roll .down { color:var(--warn); } .ghead .roll .dead { color:var(--bad); }
+  .ghead .tool { padding:0 5px; border:0; font-size:13px; letter-spacing:0; color:var(--muted); }
+  .ghead .tool:hover { color:var(--primary); } .ghead .tool.rm:hover { color:var(--bad); }
+  .gbody { flex:1; overflow:auto; padding:8px; }
+  .resize { position:absolute; right:0; bottom:0; width:12px; height:12px; cursor:se-resize; border-right:2px solid rgba(242,169,59,.7); border-bottom:2px solid rgba(242,169,59,.7); z-index:2; }
+  .mcard { width:176px; border:1px solid var(--border); background:rgba(20,22,27,.85); padding:8px; font-size:12px; }
+  .mcard.dim { opacity:.6; }
+  .org .mcard { cursor:grab; }
+  .mcard .top { display:flex; align-items:center; gap:6px; }
+  .mcard .nm { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; }
+  .mcard .crown { color:var(--primary); font-size:11px; }
+  .mcard .promote { padding:0 4px; border:0; color:var(--muted); font-size:12px; letter-spacing:0; }
+  .mcard .promote:hover { color:var(--primary); }
+  .mcard .small { font:10px ui-monospace, Consolas, monospace; color:var(--muted); margin:4px 0 0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .mcard .ship { margin:4px 0 0; font-size:11px; color:var(--info); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .mcard .bars { margin-top:6px; display:grid; gap:2px; }
+  .mbar { display:flex; align-items:center; gap:6px; font:9px ui-monospace, Consolas, monospace; color:var(--muted); }
+  .mbar > span:first-child { width:28px; } .mbar > span:last-child { width:28px; text-align:right; }
+  .mbar .track { flex:1; height:6px; background:#262a31; } .mbar .track > i { display:block; height:100%; }
+  .life.mini { font-size:9px; padding:0 3px; }
 </style>
 </head>
 <body>
@@ -146,15 +182,29 @@
     <p class="muted" style="margin:0">Join or start a session on the Status tab to see the fleet here.</p>
   </section>
   <section class="wide" id="board-box" hidden>
-    <h2>Fleet <span class="muted" id="board-session" style="letter-spacing:.1em"></span></h2>
-    <p class="notice" id="board-notice" hidden></p>
-    <div class="org-bar" id="org-bar" hidden>
-      <input type="text" id="new-group" maxlength="40" placeholder="New group name">
-      <button id="add-group">Add group</button>
-      <span class="spacer"></span>
-      <button class="danger" id="end-session">End session for everyone</button>
+    <div class="fb-head">
+      <div>
+        <p class="eyebrow">// 107T Fleet Command</p>
+        <h3 id="board-session"></h3>
+        <p class="meta"><span id="board-role"></span><span id="board-sending"></span></p>
+      </div>
+      <div class="org-bar" id="org-bar" hidden>
+        <input type="text" id="new-group" maxlength="40" placeholder="New group name">
+        <button class="primary" id="add-group">+ Add group</button>
+        <button class="danger" id="end-session">End session</button>
+      </div>
     </div>
-    <div class="groups" id="board"></div>
+    <p class="notice" id="board-notice" hidden></p>
+    <div class="alerts" id="alerts" hidden></div>
+    <div class="unassigned" id="unassigned"></div>
+    <div class="zoom">
+      <span>Zoom</span>
+      <button id="zoom-out" aria-label="Zoom out">&minus;</button>
+      <input type="range" id="zoom" min="0.5" max="1.5" step="0.1" aria-label="Board zoom">
+      <button id="zoom-in" aria-label="Zoom in">+</button>
+      <button id="zoom-reset" title="Back to 100%" style="width:56px"></button>
+    </div>
+    <div class="grid-wrap" id="grid-wrap"><div id="zoom-box"><div class="grid" id="grid"></div></div></div>
     <p class="note" id="board-note"></p>
   </section>
 
@@ -376,131 +426,307 @@ $("server").addEventListener("change", loadSessions);
 $("refresh").addEventListener("click", loadServers);
 // The fleet board and overlay settings -----------------------------------------------------------
 
-const LIFE_SHOWN = { UP: "UP", DOWNED: "DOWNED", DEAD: "DEAD", RESPAWNED: "RESPAWNED" };
+// The board: the website's grid, with the same rules. Moves are sent through the app's own relay
+// connection (the relay checks the player is an organizer, exactly as for the website).
+const COLUMNS = 24, ROW_PX = 30, MEMBER_MIME = "application/x-fleet-member";
 function fieldText(card, id) {
   const f = card && card.fields && card.fields[id];
-  return f && f.tone !== "unknown" && f.text && f.text !== "\u2014" ? f.text : null;
+  return f && f.tone !== "unknown" && f.text && f.text !== "—" ? f.text : null;
 }
 function healthOf(card) {
   const f = card && card.fields && card.fields["char.health"];
   return f && typeof f.fraction === "number" ? Math.max(0, Math.min(1, f.fraction)) : null;
 }
-function healthColour(h) { return h >= 0.6 ? "var(--ok)" : h >= 0.3 ? "var(--warn)" : "var(--bad)"; }
-
-function person(m, card) {
-  const row = el("div", undefined, "person");
-  const top = el("div", undefined, "top");
-  top.append(el("span", m.name));
-  if (!m.connected) top.append(el("span", "not sending", "muted"));
-  else if (card && card.state) top.append(el("span", LIFE_SHOWN[card.state] || card.state, "life " + card.state));
-  row.append(top);
-  if (m.connected && card) {
-    const bits = [fieldText(card, "ship.name"), fieldText(card, "ship.seat"), fieldText(card, "char.activity")].filter(Boolean);
-    if (bits.length) row.append(el("div", bits.join(" \u00b7 "), "sub"));
-    const hull = fieldText(card, "ship.hull"), shld = fieldText(card, "ship.shields");
-    if (hull || shld) row.append(el("div", [hull && "Hull " + hull, shld && "Shields " + shld].filter(Boolean).join(" \u00b7 "), "sub"));
-    const h = healthOf(card);
-    if (h !== null) { const bar = el("div", undefined, "bar"); const i = el("i"); i.style.width = Math.round(h * 100) + "%"; i.style.background = healthColour(h); bar.append(i); row.append(bar); }
-  }
-  return row;
+const TONE_COLOUR = { ok: "var(--ok)", warn: "var(--warn)", bad: "var(--bad)", info: "var(--info)", off: "#555", unknown: "#555" };
+/** A seat id from the game made readable, as on the website: `..._Seat_CoPilot_959` is `Co Pilot`. */
+function readableSeat(seat) {
+  let s = seat;
+  const at = s.search(/_Seat_?/i);
+  if (at >= 0) s = s.slice(at).replace(/^_Seat_?/i, "") || "Seat";
+  s = s.replace(/(_\d+)+$/, "").replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").trim();
+  return s || seat;
 }
 
 let lastBoard = null;
-/** An organizer action, sent through the app's own relay connection (the relay checks you may). */
-function act(action) { return api("/fleet", action).catch(showFleetError); }
 let fleetErrorUntil = 0;
 function showFleetError(e) { const p = $("board-notice"); p.textContent = e.message; p.hidden = false; fleetErrorUntil = Date.now() + 6000; }
+/** An organizer action. Returns the relay messages sent, or nothing when it was refused. */
+function act(action) { return api("/fleet", action).then((r) => r.sent || [], (e) => { showFleetError(e); return []; }); }
 
-function groupHeader(g, b, groups) {
-  const h = el("h4");
-  h.append(el("span", g.name));
-  if (!b.organizer) return h;
-  const tools = el("span", undefined, "tools");
-  const rename = el("button", "Rename");
-  rename.addEventListener("click", () => {
-    const input = el("input"); input.type = "text"; input.maxLength = 40; input.value = g.name; input.style.minWidth = "0"; input.style.width = "100%";
-    const done = () => { const name = input.value.trim(); if (name && name !== g.name) act({ type: "renameGroup", id: g.id, name }); input.blur(); };
-    input.addEventListener("keydown", (e) => { if (e.key === "Enter") done(); if (e.key === "Escape") input.blur(); });
-    input.addEventListener("blur", () => setTimeout(() => drawBoard(lastBoard, true), 0));
-    h.textContent = ""; h.append(input); input.focus(); input.select();
-  });
-  tools.append(rename);
-  if (!g.parent) {
-    const sub = el("button", "+ Sub");
-    sub.title = "Add a subgroup";
-    sub.addEventListener("click", () => act({ type: "addGroup", parent: g.id }));
-    tools.append(sub);
+// This viewer's zoom, remembered on this computer only; it changes nobody else's board.
+let zoom = Number(localStorage.getItem("fleet-board-zoom")) || 1;
+function setZoom(z) {
+  zoom = Math.round(Math.min(1.5, Math.max(0.5, z)) * 100) / 100;
+  localStorage.setItem("fleet-board-zoom", String(zoom));
+  $("zoom").value = zoom; $("zoom-reset").textContent = Math.round(zoom * 100) + "%";
+  $("zoom-out").disabled = zoom <= 0.5; $("zoom-in").disabled = zoom >= 1.5;
+  // Scaled as a picture, drawn at 1/zoom of the width so that it still fills the window.
+  $("zoom-box").style.transform = zoom === 1 ? "" : `scale(${zoom})`;
+  $("zoom-box").style.width = 100 / zoom + "%";
+  // The unscaled width would otherwise count as scrollable; at 100% a narrow window scrolls.
+  $("grid-wrap").style.overflowX = zoom === 1 ? "auto" : "hidden";
+  drawBoard(lastBoard, true);
+}
+/** The scaled board takes up its scaled height on the page. */
+function fitZoomBox() { $("grid-wrap").style.height = $("grid").offsetHeight * zoom + 2 + "px"; }
+$("zoom").addEventListener("input", () => setZoom(Number($("zoom").value)));
+$("zoom-out").addEventListener("click", () => setZoom(zoom - 0.1));
+$("zoom-in").addEventListener("click", () => setZoom(zoom + 0.1));
+$("zoom-reset").addEventListener("click", () => setZoom(1));
+setZoom(zoom);
+
+// Boxes this board moved that the relay has not confirmed yet, so nothing jumps back meanwhile.
+let pending = { key: "", until: 0, boxes: {} };
+let drag = null;        // a group being moved or resized
+let carrying = false;   // a person being dragged to a group
+const groupsKey = (b) => JSON.stringify(b.groups || []);
+function boxOf(g) {
+  if (pending.key === groupsKey(lastBoard) && Date.now() < pending.until && pending.boxes[g.id]) return { ...g, ...pending.boxes[g.id] };
+  return g;
+}
+function clampBox(b, bounds) {
+  bounds = bounds || { x: 0, y: 0, w: COLUMNS, h: 400 };
+  const w = Math.min(Math.max(1, b.w), bounds.w), h = Math.min(Math.max(1, b.h), Math.min(bounds.h, 60));
+  return { x: Math.min(Math.max(b.x, bounds.x), bounds.x + bounds.w - w), y: Math.min(Math.max(b.y, bounds.y), bounds.y + bounds.h - h), w, h };
+}
+
+function memberCard(m, b) {
+  const card = m.connected ? b.cards[m.member] : null;
+  const isOrg = (b.organizers || []).includes(m.member);
+  const div = el("div", undefined, "mcard" + (card ? "" : " dim"));
+  if (b.organizer) {
+    div.draggable = true;
+    div.addEventListener("dragstart", (e) => { carrying = true; e.dataTransfer.setData(MEMBER_MIME, m.member); e.dataTransfer.effectAllowed = "move"; });
+    div.addEventListener("dragend", () => { carrying = false; setTimeout(() => drawBoard(lastBoard, true), 0); });
   }
-  const remove = el("button", "\u00d7");
-  remove.title = "Remove this group (its people become Unassigned)";
-  remove.addEventListener("click", () => { if (confirm(`Remove "${g.name}"? Its people become Unassigned.`)) act({ type: "removeGroup", id: g.id }); });
-  tools.append(remove);
-  h.append(tools);
+  const top = el("div", undefined, "top");
+  const nm = el("span", m.name, "nm"); nm.title = m.name; top.append(nm);
+  if (isOrg) { const c = el("span", "♛", "crown"); c.title = "Organizer"; top.append(c); }
+  if (card && card.state) top.append(el("span", card.state, "life mini " + card.state));
+  if (b.organizer && !isOrg) {
+    const p = el("button", "+", "promote"); p.title = "Make organizer";
+    p.addEventListener("click", () => { if (confirm(`Make ${m.name} an organizer of this session?`)) act({ type: "promote", member: m.member }); });
+    top.append(p);
+  }
+  div.append(top);
+  if (!m.connected) { div.append(el("p", "not sending", "small")); return div; }
+  if (!card) { div.append(el("p", "waiting for status…", "small")); return div; }
+  const ship = fieldText(card, "ship.name"), activity = fieldText(card, "char.activity");
+  const sharing = card.sharing || {};
+  const shipLine = el("p", ship || (sharing.ship ? activity || "Not in a ship" : activity || "Ship not shared"), "ship");
+  shipLine.title = shipLine.textContent; div.append(shipLine);
+  const seat = fieldText(card, "ship.seat"), role = fieldText(card, "ship.crew_role");
+  if (seat || role) div.append(el("p", [seat && readableSeat(seat), role].filter(Boolean).join(" · "), "small"));
+  const bars = el("div", undefined, "bars");
+  for (const [label, id] of [["HULL", "ship.hull"], ["SHLD", "ship.shields"], ["HP", "char.health"], ["FUEL", "ship.fuel"]]) {
+    const f = card.fields && card.fields[id];
+    if (!f || typeof f.fraction !== "number") continue;
+    const pct = Math.round(Math.min(1, Math.max(0, f.fraction)) * 100);
+    const row = el("div", undefined, "mbar");
+    const track = el("span", undefined, "track"); const i = el("i"); i.style.width = pct + "%"; i.style.background = TONE_COLOUR[f.tone] || "#555"; track.append(i);
+    const val = el("span", pct + "%", f.tone);
+    row.append(el("span", label), track, val); bars.append(row);
+  }
+  if (bars.childElementCount) div.append(bars);
+  const cautions = card.fields && card.fields["ship.cautions"];
+  if (cautions && cautions.text !== "NONE" && fieldText(card, "ship.cautions")) div.append(el("p", "⚠ " + cautions.text, "small " + cautions.tone));
+  return div;
+}
+
+/** Lets organizers drop people on a group (or on Unassigned, with `group` null). */
+function dropZone(node, group) {
+  if (!lastBoard || !lastBoard.organizer) return;
+  node.addEventListener("dragover", (e) => { if (e.dataTransfer.types.includes(MEMBER_MIME)) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; node.classList.add("over"); } });
+  node.addEventListener("dragleave", (e) => { if (!node.contains(e.relatedTarget)) node.classList.remove("over"); });
+  node.addEventListener("drop", (e) => {
+    const member = e.dataTransfer.getData(MEMBER_MIME);
+    node.classList.remove("over");
+    if (!member) return;
+    e.preventDefault(); e.stopPropagation();
+    if (((lastBoard.assignments || {})[member] || null) === group) return;
+    act(group ? { type: "assign", member, group } : { type: "assign", member });
+  });
+}
+
+function groupHeader(g, b, people) {
+  const h = el("div", undefined, "ghead");
+  if (b.organizer) h.append(el("span", "⠇", "grip"));
+  const name = el("span", g.name, "gname");
+  if (b.organizer) {
+    name.title = "Double-click to rename";
+    name.addEventListener("dblclick", () => {
+      const input = el("input"); input.type = "text"; input.maxLength = 40; input.value = g.name;
+      let done = false;
+      const finish = (save) => {
+        if (done) return; done = true;
+        const n = input.value.trim();
+        if (save && n && n !== g.name) act({ type: "renameGroup", id: g.id, name: n });
+        setTimeout(() => drawBoard(lastBoard, true), 0);
+      };
+      input.addEventListener("keydown", (e) => { if (e.key === "Enter") finish(true); if (e.key === "Escape") finish(false); });
+      input.addEventListener("blur", () => finish(true));
+      name.replaceWith(input); input.focus(); input.select();
+    });
+  }
+  h.append(name);
+  const roll = el("span", undefined, "roll");
+  const count = { DOWNED: 0, DEAD: 0 }; const ships = new Set();
+  for (const m of people) {
+    const c = m.connected ? b.cards[m.member] : null;
+    if (c && count[c.state] !== undefined) count[c.state]++;
+    const s = fieldText(c, "ship.name"); if (s) ships.add(s);
+  }
+  const total = el("span", String(people.length)); total.title = "People"; roll.append(total);
+  if (count.DOWNED) roll.append(el("span", count.DOWNED + " down", "down"));
+  if (count.DEAD) roll.append(el("span", count.DEAD + " dead", "dead"));
+  if (ships.size) roll.append(el("span", "· " + ships.size + " ship" + (ships.size === 1 ? "" : "s")));
+  h.append(roll);
+  if (b.organizer) {
+    if (!g.parent) {
+      const sub = el("button", "+", "tool"); sub.title = "Add a subgroup";
+      sub.addEventListener("click", () => act({ type: "addGroup", parent: g.id }));
+      h.append(sub);
+    }
+    const rm = el("button", "×", "tool rm"); rm.title = "Remove group";
+    rm.addEventListener("click", () => { if (confirm(`Remove ${g.name}? People in it go back to Unassigned.`)) act({ type: "removeGroup", id: g.id }); });
+    h.append(rm);
+    h.addEventListener("pointerdown", (e) => startDrag(e, g, "move"));
+  }
   return h;
 }
 
-/** A person row, with "Move to" and "Make organizer" for organizers. */
-function personRow(m, b, groups) {
-  const row = person(m, b.cards[m.member]);
-  const isOrg = (b.organizers || []).includes(m.member);
-  if (isOrg) row.querySelector(".top span").append(el("span", "ORG", "badge"));
-  if (!b.organizer) return row;
-  const tools = el("div", undefined, "row");
-  const sel = el("select");
-  sel.append(new Option("Unassigned", ""));
-  for (const g of groups) {
-    const parent = g.parent && groups.find((p) => p.id === g.parent);
-    sel.append(new Option(parent ? parent.name + " \u203a " + g.name : g.name, g.id));
-  }
-  sel.value = (b.assignments || {})[m.member] || "";
-  sel.addEventListener("change", () => { act({ type: "assign", member: m.member, group: sel.value || null }); sel.blur(); });
-  tools.append(sel);
-  if (!isOrg) {
-    const promote = el("button", "Make organizer", "small");
-    promote.addEventListener("click", () => { if (confirm(`Make ${m.name} an organizer of this session?`)) act({ type: "promote", member: m.member }); });
-    tools.append(promote);
-  }
-  row.append(tools);
-  return row;
+// Moving and resizing groups ------------------------------------------------------------------
+
+function startDrag(e, g, mode) {
+  if (e.button !== 0 || !lastBoard.organizer) return;
+  if (mode === "move" && e.target.closest("button,input")) return;
+  e.preventDefault();
+  const grid = $("grid");
+  const scale = grid.offsetWidth > 0 ? grid.getBoundingClientRect().width / grid.offsetWidth : 1;
+  const groups = lastBoard.groups || [];
+  const p = g.parent && groups.find((x) => x.id === g.parent);
+  const bounds = p ? { x: boxOf(p).x, y: boxOf(p).y + 1, w: boxOf(p).w, h: Math.max(1, boxOf(p).h - 1) } : undefined;
+  const orig = { x: boxOf(g).x, y: boxOf(g).y, w: boxOf(g).w, h: boxOf(g).h };
+  drag = { g, mode, startX: e.clientX, startY: e.clientY, scale, cellW: grid.clientWidth / COLUMNS, bounds, orig, box: orig,
+           node: grid.querySelector(`[data-group="${CSS.escape(g.id)}"]`),
+           kids: mode === "move" && !g.parent ? groups.filter((c) => c.parent === g.id).map((c) => ({ c: boxOf(c), node: grid.querySelector(`[data-group="${CSS.escape(c.id)}"]`) })) : [] };
+  if (drag.node) drag.node.classList.add("dragging");
+  window.addEventListener("pointermove", onDragMove);
+  window.addEventListener("pointerup", onDragEnd);
+  window.addEventListener("pointercancel", onDragEnd);
+}
+function place(node, b, cellW) {
+  if (!node) return;
+  node.style.left = b.x * cellW + "px"; node.style.top = b.y * ROW_PX + "px";
+  node.style.width = b.w * cellW + "px"; node.style.height = b.h * ROW_PX + "px";
+}
+function onDragMove(e) {
+  const d = drag; if (!d) return;
+  const dc = Math.round((e.clientX - d.startX) / (d.cellW * d.scale));
+  const dr = Math.round((e.clientY - d.startY) / (ROW_PX * d.scale));
+  d.box = d.mode === "move"
+    ? clampBox({ ...d.orig, x: d.orig.x + dc, y: d.orig.y + dr }, d.bounds)
+    : clampBox({ ...d.orig, w: Math.max(3, d.orig.w + dc), h: Math.max(3, d.orig.h + dr) }, d.bounds);
+  place(d.node, d.box, d.cellW);
+  for (const k of d.kids) place(k.node, clampBox({ ...k.c, x: k.c.x + d.box.x - d.orig.x, y: k.c.y + d.box.y - d.orig.y }), d.cellW);
+  const rows = Math.max(16, d.box.y + d.box.h + 4);
+  if (rows * ROW_PX > $("grid").offsetHeight) { $("grid").style.height = rows * ROW_PX + "px"; fitZoomBox(); }
+}
+function onDragEnd() {
+  const d = drag; drag = null;
+  window.removeEventListener("pointermove", onDragMove);
+  window.removeEventListener("pointerup", onDragEnd);
+  window.removeEventListener("pointercancel", onDragEnd);
+  if (!d) return;
+  const same = d.box.x === d.orig.x && d.box.y === d.orig.y && d.box.w === d.orig.w && d.box.h === d.orig.h;
+  if (same) { drawBoard(lastBoard, true); return; }
+  // The app works out the final spot (sliding past other groups) exactly as the website does.
+  const key = groupsKey(lastBoard);
+  act({ type: "placeGroup", id: d.g.id, mode: d.mode, ...d.box }).then((sent) => {
+    const boxes = {};
+    for (const m of sent) if (m.type === "updateGroup") boxes[m.id] = Object.fromEntries(["x", "y", "w", "h"].filter((k) => k in m).map((k) => [k, m[k]]));
+    pending = { key, until: Date.now() + 3000, boxes };
+    drawBoard(lastBoard, true);
+  });
 }
 
+// Drawing ---------------------------------------------------------------------------------
+
 function drawBoard(b, force) {
+  if (!b) return;
   lastBoard = b;
-  const box = $("board");
-  // Not while you are choosing from a list or typing a name in it.
-  if (!force && box.contains(document.activeElement) && document.activeElement !== document.body) return;
-  box.textContent = "";
-  $("board-session").textContent = b.session ? "\u00b7 " + b.session : "";
+  // Not while a group or person is being dragged, or a name is being typed.
+  if (drag || carrying) return;
+  const box = $("board-box");
+  if (!force && box.contains(document.activeElement) && document.activeElement.tagName === "INPUT" && document.activeElement.id !== "zoom") return;
+  const members = Object.fromEntries((b.members || []).map((m) => [m.member, m]));
+  const groups = b.groups || [];
+  const ids = new Set(groups.map((g) => g.id));
+  const assign = b.assignments || {};
+  const inGroup = (id) => Object.entries(assign).filter(([, g]) => g === id).map(([m]) => members[m] || { member: m, name: m, connected: false })
+    .sort((x, y) => x.name.localeCompare(y.name));
+
+  $("board-session").textContent = b.session || "";
+  $("board-role").textContent = b.organizer ? "Organizer" : "Viewer";
+  $("board-sending").textContent = (b.members || []).filter((m) => m.connected).length + " sending";
   $("org-bar").hidden = !b.organizer;
   if (b.notice) { $("board-notice").textContent = "The relay said: " + b.notice; $("board-notice").hidden = false; }
   else if (Date.now() > fleetErrorUntil) $("board-notice").hidden = true;
-  const members = Object.fromEntries((b.members || []).map((m) => [m.member, m]));
-  const inGroup = (id) => Object.entries(b.assignments || {}).filter(([, g]) => g === id).map(([m]) => members[m] || { member: m, name: m, connected: false });
-  const groups = b.groups || [];
-  const ids = new Set(groups.map((g) => g.id));
-  for (const g of groups.filter((g) => !g.parent)) {
-    const div = el("div", undefined, "group");
-    div.append(groupHeader(g, b, groups));
-    for (const m of inGroup(g.id)) div.append(personRow(m, b, groups));
-    for (const sub of groups.filter((c) => c.parent === g.id)) {
-      const sd = el("div", undefined, "group sub");
-      sd.append(groupHeader(sub, b, groups));
-      for (const m of inGroup(sub.id)) sd.append(personRow(m, b, groups));
-      div.append(sd);
-    }
-    box.append(div);
+
+  // Downed or dead, at the top.
+  const alerts = $("alerts"); alerts.textContent = "";
+  for (const m of b.members || []) {
+    const c = m.connected ? b.cards[m.member] : null;
+    if (!c || (c.state !== "DOWNED" && c.state !== "DEAD")) continue;
+    const g = groups.find((x) => x.id === assign[m.member]);
+    alerts.append(el("span", `${m.name} ${c.state}${g ? " · " + g.name : ""}`, "life " + c.state));
   }
-  const unassigned = (b.members || []).filter((m) => !ids.has((b.assignments || {})[m.member]));
-  if (unassigned.length) {
-    const div = el("div", undefined, "group");
-    const h = el("h4"); h.append(el("span", "Unassigned")); div.append(h);
-    for (const m of unassigned) div.append(personRow(m, b, groups));
-    box.append(div);
+  if (alerts.childElementCount) alerts.prepend(el("span", "⚠", "bad"));
+  alerts.hidden = !alerts.childElementCount;
+
+  // Unassigned.
+  const un = $("unassigned"); un.replaceWith(un.cloneNode(false));
+  const unBox = $("unassigned");
+  const unassigned = (b.members || []).filter((m) => !ids.has(assign[m.member])).sort((x, y) => x.name.localeCompare(y.name));
+  unBox.append(el("p", `Unassigned · ${unassigned.length}${b.organizer ? " · drag people into a group" : ""}`, "label"));
+  if (!unassigned.length) unBox.append(el("p", "Everyone is in a group.", "muted"));
+  else { const cards = el("div", undefined, "cards"); for (const m of unassigned) cards.append(memberCard(m, b)); unBox.append(cards); }
+  dropZone(unBox, null);
+
+  // The grid.
+  const grid = $("grid");
+  grid.textContent = "";
+  grid.className = "grid" + (b.organizer ? " org" : "");
+  const cellW = grid.clientWidth / COLUMNS;
+  grid.style.backgroundSize = `${cellW}px ${ROW_PX}px`;
+  const rows = Math.max(16, ...groups.map((g) => { const x = boxOf(g); return x.y + x.h + 4; }));
+  grid.style.height = rows * ROW_PX + "px";
+  fitZoomBox();
+  if (!groups.length) grid.append(el("p", b.organizer ? "Add a group to start organizing." : "No groups yet.", "empty"));
+  for (const g of groups) {
+    const people = inGroup(g.id);
+    const subPeople = groups.filter((c) => c.parent === g.id).flatMap((c) => inGroup(c.id));
+    const node = el("div", undefined, "gbox" + (g.parent ? " sub" : ""));
+    node.dataset.group = g.id;
+    place(node, boxOf(g), cellW);
+    node.append(groupHeader(g, b, [...people, ...subPeople]));
+    const body = el("div", undefined, "gbody cards");
+    for (const m of people) body.append(memberCard(m, b));
+    node.append(body);
+    if (b.organizer) {
+      const r = el("div", undefined, "resize"); r.title = "Resize " + g.name;
+      r.addEventListener("pointerdown", (e) => startDrag(e, g, "resize"));
+      node.append(r);
+    }
+    dropZone(node, g.id);
+    grid.append(node);
   }
   $("board-note").textContent = b.organizer
-    ? "You are an organizer: changes here reach everyone, on 107tbot.org too."
-    : groups.length ? "Read only: the session's organizers arrange the groups." : "No groups yet: an organizer adds them.";
+    ? "You are an organizer: drag a group by its title bar, resize it from its corner, drag people between groups. Changes reach everyone, on 107tbot.org too."
+    : "Read only: the session's organizers arrange the groups. Groups up to 60 rows tall.";
 }
+// Redraw straight away when the window changes size, so the grid keeps filling it.
+window.addEventListener("resize", () => drawBoard(lastBoard, true));
 
 function addGroup() {
   const name = $("new-group").value.trim();

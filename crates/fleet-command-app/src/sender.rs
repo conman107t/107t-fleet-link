@@ -149,7 +149,7 @@ async fn once(app: &Arc<App>, target: &Target, stop: &mut watch::Receiver<bool>)
     tracing::info!("sending to \"{}\"", target.session_name);
 
     // The Fleet tab's organizer actions go out on this connection while it lasts.
-    let (out_tx, mut out_rx) = tokio::sync::mpsc::channel::<String>(16);
+    let (out_tx, mut out_rx) = tokio::sync::mpsc::channel::<String>(64);
     let _outbox = Outbox::open(app, out_tx);
     let mut tick = tokio::time::interval(CARD_EVERY);
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);

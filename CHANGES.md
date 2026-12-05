@@ -7,6 +7,13 @@ this fork, newest first, alongside the per-file notices.
 
 ## Unreleased
 
+- `crates/fleet-command-app/`: the Fleet tab is now the website's board, using the whole window:
+  the 24-column grid with group windows organizers drag by the title bar and resize from the
+  corner (subgroups move with their group, a move slides to the first free spot, a resize onto
+  another group is not done, all as on the website), people dragged between groups and
+  Unassigned, double-click to rename, the downed/dead alert strip, the same member cards and a
+  per-computer zoom. Moves are checked by the app (`board.rs`, `placeGroup`) and sent as the same
+  `updateGroup` messages the website sends; the relay is unchanged.
 - `crates/fleet-command-relay/src/hub.rs`: organizers' layout changes (groups, assignments,
   promote, end session) are accepted from the app as well as the website's board; the organizer
   check is unchanged. Test and README updated.

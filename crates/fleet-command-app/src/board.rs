@@ -171,9 +171,110 @@ fn id_of(v: &Value) -> Result<String, &'static str> {
 }
 
 impl Board {
-    /// One organizer action from the Fleet tab, as the relay message to send. Only these
-    /// shapes, rebuilt here; the relay decides whether the player may.
-    pub fn action(&self, req: &Value) -> Result<Value, &'static str> {
+    /// One organizer action from the Fleet tab, as the relay messages to send (more than one
+    /// only when a group's subgroups move with it). Only these shapes, rebuilt here; the relay
+    /// decides whether the player may.
+    pub fn action(&self, req: &Value) -> Result<Vec<Value>, &'static str> {
+        if req["type"] == "placeGroup" {
+            return self.place(req);
+        }
+        self.single(req).map(|m| vec![m])
+    }
+
+    /// Moving or resizing a group on the grid, as the website's board does it: kept inside its
+    /// parent (subgroups) or the grid; a move slides down to the first free spot; a resize onto
+    /// another group is not done; a top-level group's subgroups move with it.
+    fn place(&self, req: &Value) -> Result<Vec<Value>, &'static str> {
+        let groups = self.groups.as_array().cloned().unwrap_or_default();
+        let id = id_of(&req["id"])?;
+        let g = groups
+            .iter()
+            .find(|g| g["id"] == id.as_str())
+            .ok_or("no such group")?;
+        let n = |k: &str| {
+            req[k]
+                .as_i64()
+                .filter(|v| (0..=i64::from(u16::MAX)).contains(v))
+        };
+        let (Some(x), Some(y), Some(w), Some(h)) = (n("x"), n("y"), n("w"), n("h")) else {
+            return Err("missing or bad position");
+        };
+        let resize = match req["mode"].as_str() {
+            Some("move") => false,
+            Some("resize") => true,
+            _ => return Err("missing or bad mode"),
+        };
+        let old = Cell::of(g);
+        let parent = g["parent"].as_str();
+        let bounds = match parent {
+            Some(pid) => {
+                let p = Cell::of(
+                    groups
+                        .iter()
+                        .find(|p| p["id"] == pid)
+                        .ok_or("no such group")?,
+                );
+                Cell {
+                    x: p.x,
+                    y: p.y + 1,
+                    w: p.w,
+                    h: (p.h - 1).max(1),
+                }
+            }
+            None => WHOLE,
+        };
+        let siblings: Vec<Cell> = groups
+            .iter()
+            .filter(|o| o["id"] != id.as_str() && o["parent"].as_str() == parent)
+            .map(Cell::of)
+            .collect();
+        let want = if resize {
+            Cell {
+                x: old.x,
+                y: old.y,
+                w: w.max(3),
+                h: h.max(3),
+            }
+        } else {
+            Cell {
+                x,
+                y,
+                w: old.w,
+                h: old.h,
+            }
+        };
+        let cell = if resize {
+            let c = want.clamp(bounds);
+            if siblings.iter().any(|o| c.overlaps(*o)) {
+                return Err("that would cover another group");
+            }
+            c
+        } else {
+            free_spot(want, &siblings, bounds)
+        };
+        if cell == old {
+            return Ok(Vec::new());
+        }
+        let mut out = vec![json!({ "type": "updateGroup", "id": id,
+            "x": cell.x, "y": cell.y, "w": cell.w, "h": cell.h })];
+        if !resize && parent.is_none() {
+            for c in groups.iter().filter(|c| c["parent"] == id.as_str()) {
+                let cc = Cell::of(c);
+                let moved = Cell {
+                    x: cc.x + cell.x - old.x,
+                    y: cc.y + cell.y - old.y,
+                    ..cc
+                }
+                .clamp(WHOLE);
+                out.push(
+                    json!({ "type": "updateGroup", "id": c["id"], "x": moved.x, "y": moved.y }),
+                );
+            }
+        }
+        Ok(out)
+    }
+
+    fn single(&self, req: &Value) -> Result<Value, &'static str> {
         let groups = self.groups.as_array().cloned().unwrap_or_default();
         match req["type"].as_str() {
             Some("addGroup") => {
@@ -310,7 +411,7 @@ mod tests {
             "members": [], "cards": [] }));
         // A new top-level group goes below the existing one, as on the website.
         let m = b
-            .action(&json!({ "type": "addGroup", "name": " Bravo " }))
+            .single(&json!({ "type": "addGroup", "name": " Bravo " }))
             .unwrap();
         assert_eq!(
             m,
@@ -318,7 +419,7 @@ mod tests {
         );
         // A subgroup sits inside its parent, named after it when no name is given.
         let m = b
-            .action(&json!({ "type": "addGroup", "parent": "g1" }))
+            .single(&json!({ "type": "addGroup", "parent": "g1" }))
             .unwrap();
         assert_eq!(m["name"], "Alpha 1");
         assert_eq!(
@@ -333,15 +434,15 @@ mod tests {
         assert_eq!(
             b.action(&json!({ "type": "assign", "member": "2", "group": "g1" }))
                 .unwrap(),
-            json!({ "type": "assign", "member": "2", "group": "g1" })
+            vec![json!({ "type": "assign", "member": "2", "group": "g1" })]
         );
         assert_eq!(
-            b.action(&json!({ "type": "assign", "member": "2", "group": null }))
+            b.single(&json!({ "type": "assign", "member": "2", "group": null }))
                 .unwrap(),
             json!({ "type": "assign", "member": "2" })
         );
         assert_eq!(
-            b.action(&json!({ "type": "renameGroup", "id": "g1", "name": "A" }))
+            b.single(&json!({ "type": "renameGroup", "id": "g1", "name": "A" }))
                 .unwrap(),
             json!({ "type": "updateGroup", "id": "g1", "name": "A" })
         );
@@ -355,5 +456,46 @@ mod tests {
             b.view(None)["notice"],
             "only organizers can change the layout"
         );
+    }
+
+    #[test]
+    fn groups_move_and_resize_as_on_the_website() {
+        let mut b = Board::default();
+        b.apply(&json!({ "type": "snapshot",
+            "layout": { "groups": [
+                { "id": "a", "name": "Alpha", "x": 0, "y": 0, "w": 8, "h": 8 },
+                { "id": "a1", "name": "Alpha 1", "parent": "a", "x": 0, "y": 3, "w": 4, "h": 5 },
+                { "id": "b", "name": "Bravo", "x": 8, "y": 0, "w": 8, "h": 8 }],
+                "assignments": {}, "organizers": [] },
+            "members": [], "cards": [] }));
+        let place = |id: &str, mode: &str, x: i64, y: i64, w: i64, h: i64| {
+            b.action(&json!({ "type": "placeGroup", "id": id, "mode": mode, "x": x, "y": y, "w": w, "h": h }))
+        };
+        // Moving Alpha right takes its subgroup along.
+        assert_eq!(
+            place("a", "move", 16, 2, 0, 0).unwrap(),
+            vec![
+                json!({ "type": "updateGroup", "id": "a", "x": 16, "y": 2, "w": 8, "h": 8 }),
+                json!({ "type": "updateGroup", "id": "a1", "x": 16, "y": 5 }),
+            ]
+        );
+        // Dropped onto Bravo, it slides down below it.
+        assert_eq!(place("a", "move", 10, 0, 0, 0).unwrap()[0]["y"], 8);
+        // Off the grid's edge, it is kept on the grid.
+        assert_eq!(place("a", "move", 30, 0, 0, 0).unwrap()[0]["x"], 16);
+        // A subgroup stays inside its parent.
+        let m = place("a1", "move", 20, 50, 0, 0).unwrap();
+        assert_eq!(
+            (m.len(), m[0]["x"].as_i64(), m[0]["y"].as_i64()),
+            (1, Some(4), Some(3))
+        );
+        // Resizing onto Bravo is not done; resizing into free space is.
+        assert!(place("a", "resize", 0, 0, 12, 8).is_err());
+        assert_eq!(place("a", "resize", 0, 0, 8, 12).unwrap()[0]["h"], 12);
+        // No change, nothing sent; bad requests are refused.
+        assert!(place("a", "move", 0, 0, 0, 0).unwrap().is_empty());
+        assert!(place("zz", "move", 0, 0, 0, 0).is_err());
+        assert!(place("a", "spin", 0, 0, 0, 0).is_err());
+        assert!(b.action(&json!({ "type": "placeGroup", "id": "a", "mode": "move", "x": -1, "y": 0, "w": 1, "h": 1 })).is_err());
     }
 }

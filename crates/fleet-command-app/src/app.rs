@@ -164,12 +164,22 @@ impl App {
 
     /// An organizer action from the Fleet tab, sent to the relay over the session connection.
     /// The relay refuses it unless the player is one of the session's organizers.
-    pub fn fleet_action(&self, req: &serde_json::Value) -> Result<(), &'static str> {
-        let msg = lock(&self.board).action(req)?;
+    pub fn fleet_action(
+        &self,
+        req: &serde_json::Value,
+    ) -> Result<Vec<serde_json::Value>, &'static str> {
+        let msgs = lock(&self.board).action(req)?;
         let outbox = lock(&self.outbox);
         let tx = outbox.as_ref().ok_or("not connected to the session")?;
-        tx.try_send(msg.to_string())
-            .map_err(|_| "too many changes at once; try again")
+        // All or nothing: a group and its subgroups move together.
+        if tx.capacity() < msgs.len() {
+            return Err("too many changes at once; try again");
+        }
+        for msg in &msgs {
+            tx.try_send(msg.to_string())
+                .map_err(|_| "too many changes at once; try again")?;
+        }
+        Ok(msgs)
     }
 
     /// This player's card right now: only fields they chose to send, built by Hardpoint's card

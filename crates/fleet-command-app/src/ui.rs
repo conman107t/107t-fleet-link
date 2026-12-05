@@ -242,7 +242,8 @@ async fn reopen_session(State(ui): State<Ui>, Json(body): Json<ReopenBody>) -> R
 /// An organizer action from the Fleet tab, passed to the relay (which checks the player may).
 async fn fleet_action(State(ui): State<Ui>, Json(body): Json<serde_json::Value>) -> Response {
     match ui.app.fleet_action(&body) {
-        Ok(()) => Json(json!({ "sent": true })).into_response(),
+        // What was sent, so the board can show a moved group in place until the relay confirms.
+        Ok(sent) => Json(json!({ "sent": sent })).into_response(),
         Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response(),
     }
 }
