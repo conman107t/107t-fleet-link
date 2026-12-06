@@ -7,6 +7,8 @@ this fork, newest first, alongside the per-file notices.
 
 ## Unreleased
 
+- `README.md`: rewritten for 107T Fleet Link (what the app does, safety, layout, build, licence);
+  Hardpoint's feature and install text removed. The attribution, NOTICE and LICENSE are kept.
 - `crates/fleet-command-app/`: the Fleet tab is now the website's board, using the whole window:
   the 24-column grid with group windows organizers drag by the title bar and resize from the
   corner (subgroups move with their group, a move slides to the first free spot, a resize onto
