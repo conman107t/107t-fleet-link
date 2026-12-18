@@ -7,6 +7,12 @@ this fork, newest first, alongside the per-file notices.
 
 ## Unreleased
 
+- `crates/fleet-command-app/ui/overlay.html`: overlay tiles change with what each person is
+  doing. In a ship (when they share ship status): the ship's name, a hull bar coloured by hull
+  and a blue shields bar. On foot: "On foot" and their health bar. DOWNED shows their health.
+- `crates/fleet-command-app`: the overlay shows only the player's own group. The group picker
+  is gone (`settings.rs` drops `overlay.groups`; old saved lists are ignored), so nobody tracks a
+  whole fleet over the game.
 - `crates/fleet-command-relay/`: TEST sessions. A session with `test_players` set (by the
   website, for allowed users only) gets that many simulated players played by the relay
   (`src/sim.rs`, a port of `tools/fleet-command-sim`), in memory and in that session only. New

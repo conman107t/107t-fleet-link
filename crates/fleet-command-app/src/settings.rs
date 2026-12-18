@@ -55,13 +55,13 @@ impl Monitor {
 pub const OVERLAY_MIN_SIZE: f64 = 0.6;
 pub const OVERLAY_MAX_SIZE: f64 = 2.0;
 
-/// The overlay: a small always-on-top window of tiles, one per person in the chosen groups.
+/// The overlay: a small always-on-top window of tiles, one per person in the player's own group.
+/// Only that group, never a whole fleet: there is no setting to show others. (Settings saved by
+/// older versions may carry a `groups` list; it is ignored.)
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Overlay {
     pub shown: bool,
-    /// Group ids to show (their subgroups too). Empty: the group the player is in.
-    pub groups: Vec<String>,
     pub corner: Corner,
     /// Tile scale, 0.6 to 2.
     pub size: f64,
@@ -74,7 +74,6 @@ impl Default for Overlay {
     fn default() -> Self {
         Self {
             shown: false,
-            groups: Vec::new(),
             corner: Corner::default(),
             size: 1.0,
             position: None,
@@ -83,15 +82,13 @@ impl Default for Overlay {
 }
 
 impl Overlay {
-    /// Within limits: a size in range, at most 50 groups of sane ids.
+    /// Within limits: a size in range.
     pub fn checked(mut self) -> Self {
         self.size = if self.size.is_finite() {
             self.size.clamp(OVERLAY_MIN_SIZE, OVERLAY_MAX_SIZE)
         } else {
             1.0
         };
-        self.groups.retain(|g| !g.is_empty() && g.len() <= 64);
-        self.groups.truncate(50);
         self
     }
 

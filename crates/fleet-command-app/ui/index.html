@@ -41,7 +41,6 @@
   .note { margin-top:10px; font-size:12px; color:var(--muted); }
   .error { color:var(--bad); margin-top:8px; }
   .bar { height:4px; background:#262a31; margin-top:3px; } .bar > i { display:block; height:100%; }
-  .overlay-groups { display:flex; flex-wrap:wrap; gap:4px 16px; margin:8px 0; }
   input[type=range] { accent-color:var(--primary); }
   nav.tabs { display:flex; gap:0; border-bottom:1px solid var(--border); padding:0 22px; }
   nav.tabs button { border:0; border-bottom:2px solid transparent; padding:10px 16px; color:var(--muted); }
@@ -223,8 +222,7 @@
   <section class="wide" id="overlay-box" hidden>
     <h2>Overlay</h2>
     <label><input type="checkbox" id="ov-shown"> Show the overlay over the game <span class="muted">(Ctrl+Alt+O)</span></label>
-    <p class="note" style="margin:8px 0 0">Groups to show (none ticked: the group you are in):</p>
-    <div class="overlay-groups" id="ov-groups"></div>
+    <p class="note" style="margin:8px 0 0">Shows the people in your own group only, as the session's organizers have placed you.</p>
     <div class="row">
       <span class="muted">Corner</span>
       <select id="ov-corner" style="min-width:140px">
@@ -784,7 +782,6 @@ $("end-session").addEventListener("click", () => {
 });
 
 let overlay = null;
-let overlayGroupsKey = "";
 function drawOverlaySettings(b) {
   if (!overlay) return;
   $("ov-shown").checked = overlay.shown;
@@ -793,24 +790,6 @@ function drawOverlaySettings(b) {
   $("ov-size-text").textContent = Math.round(overlay.size * 100) + "%";
   $("ov-move").textContent = overlay.moving ? "Done moving" : "Move overlay";
   $("ov-move").className = overlay.moving ? "primary" : "";
-  const groups = (b && b.groups) || [];
-  const key = JSON.stringify([groups.map((g) => [g.id, g.name]), overlay.groups]);
-  if (key === overlayGroupsKey) return;
-  overlayGroupsKey = key;
-  const box = $("ov-groups"); box.textContent = "";
-  if (!groups.length) { box.append(el("span", "No groups in this session yet.", "muted")); return; }
-  for (const g of groups) {
-    const label = el("label");
-    const input = el("input"); input.type = "checkbox"; input.checked = overlay.groups.includes(g.id);
-    input.addEventListener("change", () => {
-      const set = new Set(overlay.groups);
-      if (input.checked) set.add(g.id); else set.delete(g.id);
-      saveOverlay({ groups: [...set] });
-    });
-    const parent = g.parent && groups.find((p) => p.id === g.parent);
-    label.append(input, el("span", parent ? parent.name + " \u203a " + g.name : g.name));
-    box.append(label);
-  }
 }
 function saveOverlay(change) {
   overlay = { ...overlay, ...change };

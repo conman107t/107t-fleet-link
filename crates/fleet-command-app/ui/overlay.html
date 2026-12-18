@@ -1,6 +1,7 @@
 <!doctype html>
 <!-- 107T Fleet Link: new file, not part of the original Hardpoint. The overlay over the game:
-     one tile per person in the chosen groups, coloured by on-foot health, with DOWNED and DEAD
+     one tile per person in the player's own group (never more: no whole-fleet view). In a ship (when they share ship status): the ship's
+     name, a hull bar and a blue shields bar. On foot: "On foot" and a health bar. DOWNED and DEAD
      standing out. Shown in a transparent, click-through, always-on-top window. -->
 <html lang="en">
 <head>
@@ -19,9 +20,13 @@
           padding:calc(4px * var(--s)) calc(6px * var(--s)); box-sizing:border-box; }
   .tile .top { display:flex; justify-content:space-between; gap:6px; white-space:nowrap; }
   .tile .name { overflow:hidden; text-overflow:ellipsis; text-shadow:0 1px 2px #000; }
+  .tile .ship { font:400 calc(10px * var(--s))/1.2 "Segoe UI", system-ui, sans-serif; color:#b9b4a8; overflow:hidden;
+               text-overflow:ellipsis; white-space:nowrap; text-shadow:0 1px 2px #000; margin-top:calc(1px * var(--s)); }
   .tile .state { font:700 calc(10px * var(--s)) ui-monospace, Consolas, monospace; letter-spacing:.08em; }
   .bar { height:calc(5px * var(--s)); background:rgba(255,255,255,.12); margin-top:calc(3px * var(--s)); }
   .bar > i { display:block; height:100%; background:var(--c, #5bc0c9); }
+  .bar.shields { height:calc(3px * var(--s)); margin-top:calc(2px * var(--s)); }
+  .bar.shields > i { background:#60a5fa; }
   .tile.DOWNED { --c:#f87171; background:rgba(127,29,29,.85); animation:flash 1s steps(2, start) infinite; }
   .tile.DEAD { --c:#6b6b6b; background:rgba(40,40,40,.9); color:#cfcfcf; }
   .tile.off { opacity:.45; }
@@ -50,26 +55,31 @@ async function api(path, body) {
   return res.json();
 }
 function el(tag, text, cls) { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; }
-function health(card) {
-  const f = card && card.fields && card.fields["char.health"];
+function field(card, id) { return card && card.fields && card.fields[id]; }
+function fraction(card, id) {
+  const f = field(card, id);
   return f && typeof f.fraction === "number" ? Math.max(0, Math.min(1, f.fraction)) : null;
 }
+/** What the tile shows: in a ship (hull, shields, ship name) or on foot (health). */
+function view(card) {
+  const aboard = field(card, "ship.aboard");
+  const hull = fraction(card, "ship.hull");
+  if (aboard && aboard.text === "IN SHIP" && hull !== null) {
+    const n = field(card, "ship.name");
+    const name = n && typeof n.text === "string" && n.tone !== "unknown" && n.text.trim() !== "\u2014" ? n.text.trim() : "In a ship";
+    return { line: name, main: hull, shields: fraction(card, "ship.shields") };
+  }
+  const a = field(card, "char.activity");
+  const line = a && a.text === "ON FOOT" ? "On foot" : a && a.text === "EVA" ? "EVA" : null;
+  return { line, main: fraction(card, "char.health"), shields: null };
+}
+function bar(cls, f) { const b = el("div", undefined, cls); const i = el("i"); i.style.width = Math.round(f * 100) + "%"; b.append(i); return b; }
 const colour = (h) => (h >= 0.6 ? "#34d399" : h >= 0.3 ? "#fbbf24" : "#f87171");
 
-/** The groups to show: the ticked ones with their subgroups, or else the player's own group. */
-function shownGroups(b, settings) {
-  const groups = b.groups || [];
-  let picked = settings.groups.filter((id) => groups.some((g) => g.id === id));
-  if (!picked.length && b.you) {
-    const mine = (b.assignments || {})[b.you];
-    const g = groups.find((x) => x.id === mine);
-    if (g) picked = [g.parent || g.id];
-  }
-  const out = [];
-  for (const g of groups) {
-    if (picked.includes(g.id) || (g.parent && picked.includes(g.parent))) out.push(g);
-  }
-  return out;
+/** The one group to show: the one the player is in (just that group, not its subgroups). */
+function ownGroup(b) {
+  const mine = b.you && (b.assignments || {})[b.you];
+  return (b.groups || []).find((g) => g.id === mine) || null;
 }
 
 function draw(b, settings) {
@@ -90,9 +100,10 @@ function draw(b, settings) {
   }
   if (!b.session) { document.body.append(el("div", "107T · not in a session", "title")); return; }
   const members = Object.fromEntries((b.members || []).map((m) => [m.member, m]));
-  for (const g of shownGroups(b, settings)) {
+  const g = ownGroup(b);
+  if (!g) { document.body.append(el("div", "107T · not in a group yet", "title")); return; }
+  {
     const people = Object.entries(b.assignments || {}).filter(([, id]) => id === g.id).map(([m]) => members[m] || { member: m, name: m, connected: false });
-    if (!people.length) continue;
     document.body.append(el("div", g.name, "title"));
     for (const m of people) {
       const card = m.connected ? b.cards[m.member] : null;
@@ -103,10 +114,16 @@ function draw(b, settings) {
       if (!m.connected) top.append(el("span", "OFFLINE", "state"));
       else if (life === "DOWNED" || life === "DEAD") top.append(el("span", life, "state"));
       tile.append(top);
-      const h = health(card);
-      if (h !== null && life !== "DEAD") {
-        tile.style.setProperty("--c", life === "DOWNED" ? "#f87171" : colour(h));
-        const bar = el("div", undefined, "bar"); const i = el("i"); i.style.width = Math.round(h * 100) + "%"; bar.append(i); tile.append(bar);
+      if (life !== "DEAD" && card) {
+        const v = view(card);
+        // Downed: their own health is what matters, wherever they are.
+        if (life === "DOWNED") { v.main = fraction(card, "char.health"); v.shields = null; }
+        if (v.line) tile.append(el("div", v.line, "ship"));
+        if (v.main !== null) {
+          tile.style.setProperty("--c", life === "DOWNED" ? "#f87171" : colour(v.main));
+          tile.append(bar("bar", v.main));
+        }
+        if (v.shields !== null) tile.append(bar("bar shields", v.shields));
       }
       document.body.append(tile);
     }
