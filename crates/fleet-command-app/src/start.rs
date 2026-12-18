@@ -5,7 +5,10 @@
 use std::sync::Arc;
 
 use sc_core::{ControlCore, ControlCoreOptions, ListenerGuard};
-use sc_game::{GameApi, ReplayGame, ReplayOptions, Subscription, parse_recording};
+use sc_game::{
+    GameApi, GameClient, GameClientOptions, ReplayGame, ReplayOptions, Subscription,
+    parse_recording,
+};
 
 use crate::app::{App, lock};
 use crate::site::{DEFAULT_SITE, Site};
@@ -14,10 +17,11 @@ use crate::vault::Vault;
 use crate::{now_ms, random_text, settings};
 
 pub const USAGE: &str = "\
-usage: fleet-command [--site URL] [--replay FILE.jsonl] [--port N] [--no-browser]
+usage: fleet-command [--site URL] [--replay FILE.jsonl] [--game HOST:PORT] [--port N] [--no-browser]
 
   --site URL        the website (default https://www.107tbot.org, or FC_SITE)
   --replay FILE     play a telemetry recording instead of reading the game
+  --game HOST:PORT  the game's telemetry address (default 127.0.0.1:2942; for testing)
   --port N          the control page's port on 127.0.0.1 (default: any free port)
   --no-browser      outside Windows: print the control page's address instead of opening it";
 
@@ -25,6 +29,7 @@ usage: fleet-command [--site URL] [--replay FILE.jsonl] [--port N] [--no-browser
 pub struct Options {
     pub site: String,
     pub replay: Option<String>,
+    pub game: Option<String>,
     pub port: u16,
     pub browser: bool,
 }
@@ -34,6 +39,7 @@ pub fn options() -> Result<Options, String> {
     let mut o = Options {
         site: std::env::var("FC_SITE").unwrap_or_else(|_| DEFAULT_SITE.to_owned()),
         replay: None,
+        game: None,
         port: 0,
         browser: true,
     };
@@ -43,6 +49,7 @@ pub fn options() -> Result<Options, String> {
         match arg.as_str() {
             "--site" => o.site = value("--site")?,
             "--replay" => o.replay = Some(value("--replay")?),
+            "--game" => o.game = Some(value("--game")?),
             "--port" => {
                 o.port = value("--port")?
                     .parse()
@@ -69,8 +76,29 @@ pub struct Started {
 /// Starts everything on the current Tokio runtime and serves the control page.
 pub async fn start(opts: &Options) -> Result<Started, String> {
     let site = Site::new(&opts.site)?;
-    let game: Option<Arc<dyn GameApi>> = match &opts.replay {
-        None => None,
+    let vault = Vault::new();
+    let mut client = None;
+    let game: Arc<dyn GameApi> = match &opts.replay {
+        None => {
+            let live = Arc::new(
+                GameClient::new(GameClientOptions {
+                    address: opts
+                        .game
+                        .clone()
+                        .unwrap_or_else(|| sc_game::DEFAULT_ADDRESS.to_owned()),
+                    ..GameClientOptions::default()
+                })
+                .map_err(|e| e.to_string())?,
+            );
+            if let Some(saved) = vault.passphrase()
+                && live.set_passphrase(Some(&saved)).is_err()
+            {
+                tracing::warn!("the saved game passphrase is not valid; paste it again");
+                vault.set_passphrase(None);
+            }
+            client = Some(Arc::clone(&live));
+            live
+        }
         Some(path) => {
             let text =
                 std::fs::read_to_string(path).map_err(|e| format!("cannot read {path}: {e}"))?;
@@ -84,18 +112,19 @@ pub async fn start(opts: &Options) -> Result<Started, String> {
             )
             .map_err(|e| e.to_string())?;
             tracing::info!("playing the recording {path} instead of the game");
-            Some(Arc::new(replay))
+            Arc::new(replay)
         }
     };
     let core = Arc::new(ControlCore::new(ControlCoreOptions {
-        game,
+        game: Some(game),
         ..ControlCoreOptions::default()
     }));
     let app = App::new(
         site,
         Arc::clone(&core),
-        Vault::new(),
+        vault,
         settings::folder().join("settings.json"),
+        client,
     );
 
     // Follow the game for as long as the app runs, and track UP/DOWNED/DEAD from its events.

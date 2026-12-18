@@ -15,7 +15,6 @@ pub mod sender;
 pub mod settings;
 pub mod site;
 pub mod start;
-pub mod telemetry;
 pub mod ui;
 pub mod vault;
 

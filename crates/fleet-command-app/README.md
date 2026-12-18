@@ -32,7 +32,7 @@ Elsewhere the control page opens in the browser (for development). The release w
 | `ui` | The control page on 127.0.0.1, and the login callback |
 | `start` | Options, and starting everything above |
 | `board` | The joined session as the relay shows it (Fleet tab, overlay), and organizer actions |
-| `telemetry` | The "Turn on game telemetry" button: reads and sets the Windows setting 4.x needs |
+| `vault` (passphrase) | The game's telemetry passphrase (Star Citizen 5.0), pasted on the Status tab and kept in Windows Credential Manager; `sc-game` sends it with every call |
 | `instance` | One app at a time; a second launch shows the first one's window |
 | `gui` (in the binary, Windows only) | The window, the overlay window, Ctrl+Alt+O, the tray icon and error dialogs |
 

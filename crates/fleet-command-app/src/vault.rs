@@ -1,7 +1,8 @@
 // 107T Fleet Link: new file, not part of the original Hardpoint.
-//! Where the login credential is kept between runs: Windows Credential Manager, which Windows
-//! protects for the signed-in Windows user. Elsewhere (development on a Mac) it is kept in memory
-//! only, so the app logs in again each run.
+//! Where the login credential and the game's telemetry passphrase are kept between runs: Windows
+//! Credential Manager, which Windows protects for the signed-in Windows user. Elsewhere
+//! (development on a Mac) they are kept in memory only, so they are asked for again each run.
+//! Neither is ever written to the settings file or the log.
 
 use crate::site::Account;
 
@@ -9,10 +10,14 @@ use crate::site::Account;
 const SERVICE: &str = "107T Fleet Command";
 #[cfg(windows)]
 const USER: &str = "login";
+#[cfg(windows)]
+const PASSPHRASE: &str = "game passphrase";
 
 pub struct Vault {
     #[cfg(not(windows))]
     memory: std::sync::Mutex<Option<Account>>,
+    #[cfg(not(windows))]
+    passphrase: std::sync::Mutex<Option<String>>,
 }
 
 impl Default for Vault {
@@ -26,6 +31,47 @@ impl Vault {
         Self {
             #[cfg(not(windows))]
             memory: std::sync::Mutex::new(None),
+            #[cfg(not(windows))]
+            passphrase: std::sync::Mutex::new(None),
+        }
+    }
+
+    /// The game's telemetry passphrase, if one was saved.
+    #[cfg(windows)]
+    pub fn passphrase(&self) -> Option<String> {
+        keyring::Entry::new(SERVICE, PASSPHRASE)
+            .ok()?
+            .get_password()
+            .ok()
+    }
+
+    #[cfg(not(windows))]
+    pub fn passphrase(&self) -> Option<String> {
+        self.passphrase.lock().ok()?.clone()
+    }
+
+    /// Saves the passphrase, or forgets it (`None`).
+    #[cfg(windows)]
+    pub fn set_passphrase(&self, passphrase: Option<&str>) {
+        let Ok(entry) = keyring::Entry::new(SERVICE, PASSPHRASE) else {
+            return;
+        };
+        let done = match passphrase {
+            Some(p) => entry.set_password(p),
+            None => match entry.delete_credential() {
+                Err(keyring::Error::NoEntry) => Ok(()),
+                other => other,
+            },
+        };
+        if let Err(e) = done {
+            tracing::warn!("could not save the game passphrase: {e}");
+        }
+    }
+
+    #[cfg(not(windows))]
+    pub fn set_passphrase(&self, passphrase: Option<&str>) {
+        if let Ok(mut m) = self.passphrase.lock() {
+            *m = passphrase.map(str::to_owned);
         }
     }
 

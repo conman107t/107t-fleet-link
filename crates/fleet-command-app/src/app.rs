@@ -13,6 +13,7 @@ use sc_core::ControlCore;
 use sc_core::state::Freshness;
 use sc_core::state::StateModel;
 use sc_core::state::values::DASH;
+use sc_game::GameClient;
 use serde::Serialize;
 use tokio::sync::watch;
 
@@ -73,6 +74,8 @@ pub struct App {
     pub outbox: Mutex<Option<tokio::sync::mpsc::Sender<String>>>,
     /// The overlay is being dragged into place (it takes the mouse until "Done"). Not saved.
     pub overlay_moving: std::sync::atomic::AtomicBool,
+    /// The live game connection, for its passphrase; `None` while playing a recording.
+    pub game: Option<Arc<GameClient>>,
 }
 
 pub fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -85,6 +88,7 @@ impl App {
         core: Arc<ControlCore>,
         vault: Vault,
         settings_path: PathBuf,
+        game: Option<Arc<GameClient>>,
     ) -> Arc<Self> {
         let settings = settings::load(&settings_path);
         let account = vault.load();
@@ -104,7 +108,26 @@ impl App {
             board: Mutex::new(Board::default()),
             outbox: Mutex::new(None),
             overlay_moving: std::sync::atomic::AtomicBool::new(false),
+            game,
         })
+    }
+
+    /// Sets the game's telemetry passphrase (pasted by the player) and saves it, or forgets it.
+    pub fn set_passphrase(&self, passphrase: Option<&str>) -> Result<(), String> {
+        let Some(game) = &self.game else {
+            return Err("not reading the game (a recording is playing)".to_owned());
+        };
+        game.set_passphrase(passphrase).map_err(|e| e.to_string())?;
+        self.vault.set_passphrase(passphrase);
+        tracing::info!(
+            "game passphrase {}",
+            if passphrase.is_some() {
+                "set"
+            } else {
+                "cleared"
+            }
+        );
+        Ok(())
     }
 
     pub fn account(&self) -> Option<Account> {

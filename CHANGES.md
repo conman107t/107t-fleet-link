@@ -7,6 +7,18 @@ this fork, newest first, alongside the per-file notices.
 
 ## Unreleased
 
+- Star Citizen 5.0's telemetry passphrase. `crates/sc-game/src/client.rs` (changed) sends it with
+  every call as the gRPC metadata `authorization: Bearer <passphrase>`, as CIG's Telemetry API
+  documentation describes. It reports the game's refusals (no passphrase, wrong or remade
+  passphrase, too many tries, no passphrase made yet), and does not retry a refused passphrase
+  for 30 seconds unless it is changed. New: `tests/passphrase.rs`, a passphrase check in the test
+  fake server, and `examples/fake_game.rs` (a fake game for trying the app without Star Citizen).
+- `crates/fleet-command-app/`: a passphrase box on the Status tab with in-game steps (Options →
+  Comms, FOIP, VR & Head Tracking → Game Telemetry), Change and Forget, and a plain message for
+  each refusal. The passphrase is kept in Windows Credential Manager (`src/vault.rs`), never in
+  settings or the log, and never sent back to the page. New `--game HOST:PORT` option for
+  testing. `src/telemetry.rs` (the 4.x "Turn on game telemetry" button and `setx`) is removed:
+  5.0 turns telemetry on in the game's own options.
 - Removed the Hardpoint parts that 107T Fleet Command does not use: the Hardpoint desktop app
   (`crates/sc-app`), its service, portal and dashboards (`crates/sc-service`), its web pages
   (`pages/`), the Stream Deck plugin (`streamdeck/`), `tools/fleet-sim` and its `Dockerfile`,

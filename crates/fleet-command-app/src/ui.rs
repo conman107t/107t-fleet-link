@@ -42,7 +42,7 @@ pub fn router(ui: Ui) -> Router {
         .route("/join", post(join))
         .route("/leave", post(leave))
         .route("/fields", post(fields))
-        .route("/telemetry-on", post(telemetry_on))
+        .route("/passphrase", post(set_passphrase))
         .route("/board", get(board))
         .route("/overlay", get(overlay).post(set_overlay))
         .route("/overlay/move", post(move_overlay))
@@ -129,14 +129,15 @@ async fn state(State(ui): State<Ui>) -> Response {
         LinkStatus::Idle => "idle",
     };
     let name = account.as_ref().map(|a| a.name.clone()).unwrap_or_default();
-    let switch = tokio::task::spawn_blocking(crate::telemetry::status)
-        .await
-        .unwrap_or(crate::telemetry::Switch::Unsupported);
     Json(json!({
         "version": crate::version_text(),
         "site": app.site.base(),
         "game": game,
-        "telemetrySetting": switch,
+        // Whether a passphrase is set and what the game said; never the passphrase itself.
+        "passphrase": app.game.as_ref().map(|g| json!({
+            "set": g.has_passphrase(),
+            "problem": g.problem(),
+        })),
         "account": account.map(|a| json!({ "name": a.name, "expires": a.expires })),
         "loggingIn": crate::app::lock(&app.pending).is_some(),
         "link": *app.link.borrow(),
@@ -248,18 +249,24 @@ async fn fleet_action(State(ui): State<Ui>, Json(body): Json<serde_json::Value>)
     }
 }
 
-/// The "Turn on game telemetry" button: sets the Windows setting the game reads (see `telemetry`).
-async fn telemetry_on() -> Response {
-    match tokio::task::spawn_blocking(crate::telemetry::turn_on).await {
-        Ok(Ok(switch)) => Json(json!({ "telemetrySetting": switch })).into_response(),
-        Ok(Err(e)) => (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(json!({ "error": e })),
-        )
-            .into_response(),
+#[derive(serde::Deserialize)]
+struct PassphraseBody {
+    /// The passphrase the game shows in its options; `null` forgets it.
+    passphrase: Option<String>,
+}
+
+/// The player pasted the game's passphrase (or cleared it). It goes to the game connection and
+/// Windows Credential Manager only; it is never sent back to the page or written to the log.
+async fn set_passphrase(State(ui): State<Ui>, Json(body): Json<PassphraseBody>) -> Response {
+    let app = Arc::clone(&ui.app);
+    let passphrase = body.passphrase.map(|p| p.trim().to_owned());
+    let done = tokio::task::spawn_blocking(move || app.set_passphrase(passphrase.as_deref())).await;
+    match done {
+        Ok(Ok(())) => Json(json!({ "ok": true })).into_response(),
+        Ok(Err(e)) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response(),
         Err(_) => (
             StatusCode::INTERNAL_SERVER_ERROR,
-            Json(json!({ "error": "the setting could not be changed" })),
+            Json(json!({ "error": "the passphrase could not be saved" })),
         )
             .into_response(),
     }

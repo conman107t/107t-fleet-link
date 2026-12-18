@@ -9,7 +9,10 @@ pub mod schema;
 mod scrub;
 mod types;
 
-pub use client::{GameClient, GameClientOptions, InvalidAddress};
+pub use client::{
+    GameClient, GameClientOptions, GameProblem, InvalidAddress, InvalidPassphrase, MAX_PASSPHRASE,
+    check_passphrase,
+};
 pub use link::{LinkOptions, ListenerError, Subscription, TelemetryLink};
 pub use replay::{
     RecordedFrame, RecordingError, ReplayError, ReplayGame, ReplayOptions, TriggerCall,

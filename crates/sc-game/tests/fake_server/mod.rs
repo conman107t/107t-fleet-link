@@ -43,6 +43,10 @@ pub struct FakeServerOptions {
     pub after_frames: AfterFrames,
     pub actions: Vec<Json>,
     pub trigger: Option<TriggerFn>,
+    /// The passphrase the game asks for, as `authorization: Bearer <passphrase>`.
+    pub passphrase: Option<&'static str>,
+    /// The game has no passphrase yet: every call is UNAVAILABLE.
+    pub no_passphrase_yet: bool,
 }
 
 pub fn respond_with(response: Json) -> TriggerFn {
@@ -63,6 +67,12 @@ impl FakeServer {
         self.shared.trigger_calls.lock().unwrap().clone()
     }
 
+    /// Number of calls that reached the server (used by tests/passphrase.rs).
+    #[allow(dead_code)]
+    pub fn calls(&self) -> usize {
+        self.shared.calls.load(Ordering::SeqCst)
+    }
+
     /// Number of streams the client cancelled.
     pub fn cancelled_streams(&self) -> usize {
         self.shared.cancelled.load(Ordering::SeqCst)
@@ -79,6 +89,7 @@ struct Shared {
     options: FakeServerOptions,
     trigger_calls: Mutex<Vec<Json>>,
     cancelled: AtomicUsize,
+    calls: AtomicUsize,
 }
 
 pub async fn start_fake_server(options: FakeServerOptions) -> FakeServer {
@@ -88,6 +99,7 @@ pub async fn start_fake_server(options: FakeServerOptions) -> FakeServer {
         options,
         trigger_calls: Mutex::new(Vec::new()),
         cancelled: AtomicUsize::new(0),
+        calls: AtomicUsize::new(0),
     });
     let service = FakeService(shared.clone());
     let task = tokio::spawn(async move {
@@ -130,6 +142,19 @@ impl tower::Service<http::Request<Body>> for FakeService {
         let shared = self.0.clone();
         Box::pin(async move {
             let path = request.uri().path().to_owned();
+            shared.calls.fetch_add(1, Ordering::SeqCst);
+            if shared.options.no_passphrase_yet {
+                return Ok(Status::unavailable("no passphrase yet").into_http());
+            }
+            if let Some(passphrase) = shared.options.passphrase {
+                let sent = request
+                    .headers()
+                    .get("authorization")
+                    .and_then(|v| v.to_str().ok());
+                if sent != Some(format!("Bearer {passphrase}").as_str()) {
+                    return Ok(Status::unauthenticated("wrong passphrase").into_http());
+                }
+            }
             let response = match path.as_str() {
                 schema::TELEMETRY_STREAM_PATH => {
                     let mut grpc = grpc_for("TelemetryStreamRequest");

@@ -47,7 +47,7 @@
   nav.tabs button { border:0; border-bottom:2px solid transparent; padding:10px 16px; color:var(--muted); }
   nav.tabs button.on { color:var(--primary); border-bottom-color:var(--primary); }
   main[hidden] { display:none; }
-  input[type=text] { background:#23262d; color:var(--fg); border:1px solid var(--border); padding:7px; font:inherit; min-width:180px; }
+  input[type=text], input[type=password] { background:#23262d; color:var(--fg); border:1px solid var(--border); padding:7px; font:inherit; min-width:180px; }
   .notice { color:var(--warn); margin:0 0 10px; font-size:12px; }
   /* The Fleet tab: the website's board, using the whole window. */
   main#tab-fleet { max-width:none; display:block; padding:16px 22px 40px; }
@@ -116,12 +116,24 @@
   <section>
     <h2>Game</h2>
     <div class="row"><span id="game-dot" class="dot"></span><span id="game-text">Checking…</span></div>
-    <div id="telemetry-off" hidden>
-      <p class="note">Star Citizen only shares its telemetry when a Windows setting is on. This turns it on for your Windows account (no administrator rights needed); you can do the same by hand with <code>setx GRPC_CLIENT_SERVER_ENABLED true</code>.</p>
-      <div class="row" style="margin-top:8px"><button class="primary" id="telemetry-on">Turn on game telemetry</button></div>
-      <p class="error" id="telemetry-error" hidden></p>
+    <div id="pass-box" hidden>
+      <p class="note" id="pass-problem" hidden></p>
+      <div id="pass-saved" hidden class="row" style="margin-top:8px">
+        <span class="muted">Game passphrase saved.</span>
+        <button id="pass-change">Change</button>
+        <button id="pass-forget">Forget</button>
+      </div>
+      <div id="pass-enter" hidden>
+        <p class="note">To let this app read the game: in Star Citizen open <b>Options → Comms, FOIP, VR &amp; Head Tracking</b>, set <b>Game Telemetry</b> to Yes, then select <b>Game Telemetry Passphrase</b> to copy it, and paste it here. It is kept in Windows Credential Manager on this PC only.</p>
+        <div class="row" style="margin-top:8px">
+          <input type="password" id="pass-input" maxlength="128" autocomplete="off" spellcheck="false" placeholder="Paste the game's passphrase">
+          <button class="primary" id="pass-save">Save</button>
+          <button id="pass-cancel" hidden>Cancel</button>
+        </div>
+      </div>
+      <p class="error" id="pass-error" hidden></p>
+      <p class="note">This app only reads the game. Leave <b>Game Telemetry Actions</b> off and <b>Local Services Access</b> on Local Only.</p>
     </div>
-    <p class="note" id="telemetry-restart" hidden>The game telemetry setting is on. If you are in the game and this still says waiting: fully quit the RSI Launcher (including its icon by the clock: right-click, Exit), start it again, then the game. The game reads the setting only when the launcher starts.</p>
     <p class="note">Nothing is sent until you join a session.</p>
   </section>
 
@@ -319,15 +331,53 @@ function drawLink(link) {
   if (link.state !== "stopped") $("leave").textContent = "Leave session";
 }
 
+// The game's passphrase. The page never gets it back: only whether one is set and what the game
+// said about it.
+const PASS_PROBLEMS = {
+  "passphrase-needed": "The game is asking for its telemetry passphrase. Paste it below.",
+  "passphrase-wrong": "The game refused the passphrase. If a new one was made in the game, copy it again and paste it here.",
+  "too-many-tries": "The game is refusing for a moment after wrong passphrases. Check the passphrase and try again.",
+  "game-has-no-passphrase": "The game has no passphrase yet. Set Game Telemetry to Yes in the game's options and it makes one.",
+};
+let changingPass = false;
+function drawPassphrase(p, game) {
+  $("pass-box").hidden = !p; // null while a recording plays
+  if (!p) return;
+  const problem = p.problem && PASS_PROBLEMS[p.problem];
+  $("pass-problem").hidden = !problem;
+  if (problem) $("pass-problem").textContent = problem;
+  const asking = !p.set || changingPass || p.problem === "passphrase-wrong" || p.problem === "passphrase-needed";
+  $("pass-enter").hidden = !asking;
+  $("pass-saved").hidden = asking;
+  $("pass-cancel").hidden = !(changingPass && p.set);
+  if (game === "live" && p.problem == null) $("pass-problem").hidden = true;
+}
+function savePassphrase(value) {
+  $("pass-error").hidden = true;
+  $("pass-save").disabled = true;
+  return api("/passphrase", { passphrase: value })
+    .then(() => { $("pass-input").value = ""; changingPass = false; tick(); })
+    .catch((e) => { $("pass-error").textContent = "Not saved: " + e.message; $("pass-error").hidden = false; })
+    .finally(() => { $("pass-save").disabled = false; });
+}
+$("pass-save").addEventListener("click", () => {
+  const value = $("pass-input").value.trim();
+  if (!value) { $("pass-error").textContent = "Paste the passphrase first."; $("pass-error").hidden = false; return; }
+  savePassphrase(value);
+});
+$("pass-input").addEventListener("keydown", (e) => { if (e.key === "Enter") $("pass-save").click(); });
+$("pass-change").addEventListener("click", () => { changingPass = true; tick(); $("pass-input").focus(); });
+$("pass-cancel").addEventListener("click", () => { changingPass = false; $("pass-input").value = ""; tick(); });
+$("pass-forget").addEventListener("click", () => savePassphrase(null));
+
 async function tick() {
   let s;
   try { s = await api("/state"); } catch (e) { $("game-text").textContent = "The app is not running."; $("game-dot").className = "dot bad"; return; }
   $("version").textContent = "v" + s.version;
   const g = { live: ["live", "Telemetry live"], waiting: ["wait", "Waiting for the game…"], idle: ["", "Not reading the game"] }[s.game];
   $("game-dot").className = "dot " + g[0]; $("game-text").textContent = g[1];
-  const needsGame = s.game !== "live";
-  $("telemetry-off").hidden = !(needsGame && s.telemetrySetting === "off");
-  $("telemetry-restart").hidden = !(needsGame && s.telemetrySetting === "on");
+  if (s.game !== "live" && s.passphrase && s.passphrase.problem) { $("game-dot").className = "dot bad"; $("game-text").textContent = "The game is running but won't share its telemetry yet"; }
+  drawPassphrase(s.passphrase, s.game);
   const signedIn = !!s.account;
   $("signed-out").hidden = signedIn; $("signed-in").hidden = !signedIn;
   $("login-wait").hidden = !s.loggingIn;
@@ -414,11 +464,6 @@ $("tab-btn-status").addEventListener("click", () => showTab("status"));
 $("tab-btn-fleet").addEventListener("click", () => showTab("fleet"));
 showTab(sessionStorage.getItem("fleet-tab") === "fleet" ? "fleet" : "status");
 
-$("telemetry-on").addEventListener("click", () => {
-  $("telemetry-on").disabled = true;
-  $("telemetry-error").hidden = true;
-  api("/telemetry-on", {}).then(tick).catch((e) => { $("telemetry-error").textContent = "Could not turn it on: " + e.message; $("telemetry-error").hidden = false; }).finally(() => { $("telemetry-on").disabled = false; });
-});
 $("login").addEventListener("click", () => api("/login", {}).then(tick).catch(showError));
 $("logout").addEventListener("click", () => api("/logout", {}).then(tick).catch(showError));
 $("leave").addEventListener("click", () => api("/leave", {}).then(() => { tick(); loadSessions(); }).catch(showError));
