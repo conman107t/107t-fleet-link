@@ -9,5 +9,6 @@ pub mod clock;
 pub mod hub;
 pub mod protocol;
 pub mod server;
+pub mod sim;
 pub mod store;
 pub mod token;

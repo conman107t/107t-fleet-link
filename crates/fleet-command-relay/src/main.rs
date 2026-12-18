@@ -8,6 +8,8 @@
 //!   sessions. Without them the relay keeps sessions in memory (local testing only).
 //! - `FC_DEV_SESSION`: for local testing only, `guild/session/name/creator` opens one session in
 //!   the in-memory store at start. Ignored when the database is set.
+//! - `FC_DEV_TEST_PLAYERS`: for local testing only, makes that session a TEST session with this
+//!   many simulated players (1 to 20).
 
 use std::sync::Arc;
 
@@ -32,7 +34,15 @@ fn config() -> Result<(String, ed25519_dalek::VerifyingKey, Option<SessionData>)
             {
                 return Err("FC_DEV_SESSION has a bad part".to_owned());
             }
-            Some(SessionData::new(guild, id, name, creator))
+            let mut data = SessionData::new(guild, id, name, creator);
+            if let Ok(n) = std::env::var("FC_DEV_TEST_PLAYERS") {
+                data.test_players = n
+                    .parse::<u8>()
+                    .ok()
+                    .filter(|n| (1..=fleet_command_relay::sim::MAX_TEST_PLAYERS).contains(n))
+                    .ok_or("FC_DEV_TEST_PLAYERS is 1 to 20")?;
+            }
+            Some(data)
         }
         Err(_) => None,
     };

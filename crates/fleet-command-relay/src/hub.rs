@@ -7,12 +7,14 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
+use std::time::Duration;
 
 use fleet_proto::Card;
 use tokio::sync::{mpsc, oneshot};
 
 use crate::protocol::{ClientMsg, Layout, MemberView, ServerMsg, SessionInfo, You};
+use crate::sim::Sim;
 use crate::store::{Group, SessionData, SessionKey, Store};
 use crate::token::{Claims, ClientKind, is_snowflake};
 
@@ -44,6 +46,8 @@ struct Live {
     cards: HashMap<String, Card>,
     /// Display names of everyone who connected.
     names: BTreeMap<String, String>,
+    /// A TEST session's simulated players, while it is live.
+    sim: Option<Sim>,
 }
 
 impl Live {
@@ -63,9 +67,11 @@ impl Live {
     }
 
     fn app_connected(&self, user: &str) -> bool {
-        self.conns
-            .values()
-            .any(|c| c.user == user && c.kind == ClientKind::App)
+        self.sim.as_ref().is_some_and(|s| s.has(user))
+            || self
+                .conns
+                .values()
+                .any(|c| c.user == user && c.kind == ClientKind::App)
     }
 
     fn member_view(&self, user: &str) -> MemberView {
@@ -133,9 +139,11 @@ enum Write {
     Flush(oneshot::Sender<()>),
 }
 
+type LiveMap = Mutex<HashMap<SessionKey, Live>>;
+
 pub struct Hub {
     store: Arc<dyn Store>,
-    live: Mutex<HashMap<SessionKey, Live>>,
+    live: Arc<LiveMap>,
     next_conn: AtomicU64,
     writes: mpsc::UnboundedSender<Write>,
 }
@@ -164,14 +172,38 @@ async fn writer(store: Arc<dyn Store>, mut rx: mpsc::UnboundedReceiver<Write>) {
     }
 }
 
+/// Plays every live TEST session's simulated players, once a second, until the hub is gone.
+async fn play_sims(live: Weak<LiveMap>) {
+    let mut every = tokio::time::interval(Duration::from_secs(1));
+    every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    loop {
+        every.tick().await;
+        let Some(live) = live.upgrade() else {
+            return;
+        };
+        let mut live = live.lock().unwrap_or_else(PoisonError::into_inner);
+        for session in live.values_mut() {
+            let Some(sim) = session.sim.as_mut() else {
+                continue;
+            };
+            for card in sim.step() {
+                session.cards.insert(card.member.clone(), card.clone());
+                session.broadcast(|_| ServerMsg::Card { card: card.clone() });
+            }
+        }
+    }
+}
+
 impl Hub {
-    /// Needs a Tokio runtime: it starts the store's writer task.
+    /// Needs a Tokio runtime: it starts the store's writer task and the simulated players.
     pub fn new(store: Arc<dyn Store>) -> Self {
         let (writes, rx) = mpsc::unbounded_channel();
         tokio::spawn(writer(Arc::clone(&store), rx));
+        let live = Arc::new(Mutex::new(HashMap::new()));
+        tokio::spawn(play_sims(Arc::downgrade(&live)));
         Self {
             store,
-            live: Mutex::new(HashMap::new()),
+            live,
             next_conn: AtomicU64::new(1),
             writes,
         }
@@ -218,11 +250,21 @@ impl Hub {
                 let Some(data) = loaded else {
                     return Err(JoinRefused::Unknown);
                 };
+                let sim = (data.test_players > 0).then(|| {
+                    let seed = self.next_conn.load(Ordering::Relaxed) ^ 0x5eed_107f;
+                    Sim::new(data.test_players, seed)
+                });
+                let names = sim
+                    .iter()
+                    .flat_map(Sim::members)
+                    .map(|(id, name)| (id.to_owned(), name.to_owned()))
+                    .collect();
                 e.insert(Live {
                     data,
                     conns: HashMap::new(),
                     cards: HashMap::new(),
-                    names: BTreeMap::new(),
+                    names,
+                    sim,
                 })
             }
         };

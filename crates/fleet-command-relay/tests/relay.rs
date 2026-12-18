@@ -518,3 +518,59 @@ async fn the_nightly_clear_deletes_only_sessions_nobody_is_in() {
         1
     );
 }
+
+#[tokio::test]
+async fn a_test_session_has_simulated_players_and_a_real_session_has_none() {
+    let env = start().await;
+    let mut test = SessionData::new(GUILD, "test-1", "[TEST] Layout check", ORGANIZER);
+    test.test_players = 3;
+    env.store.insert(test);
+    let token = env.token_for(ORGANIZER, GUILD, "test-1", ClientKind::Board, 600);
+    let (mut board, _, snapshot) = env.join_with(token).await;
+    let sims: Vec<&Value> = snapshot["members"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|m| m["name"].as_str().unwrap().starts_with("SIM "))
+        .collect();
+    assert_eq!(sims.len(), 3);
+    assert!(sims.iter().all(|m| m["connected"] == true));
+    // Their cards arrive about once a second.
+    let card = recv_type(&mut board, "card")
+        .await
+        .expect("a simulated card");
+    assert!(card["card"]["handle"].as_str().unwrap().starts_with("SIM "));
+    // An organizer can put one in a group, like a real member.
+    let sim = sims[0]["member"].as_str().unwrap().to_owned();
+    send(
+        &mut board,
+        json!({ "type": "addGroup", "name": "Wing", "x": 0, "y": 0, "w": 6, "h": 4 }),
+    )
+    .await;
+    let layout = recv_type(&mut board, "layout").await.unwrap();
+    let group = layout["layout"]["groups"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    send(
+        &mut board,
+        json!({ "type": "assign", "member": sim, "group": group }),
+    )
+    .await;
+    let layout = recv_type(&mut board, "layout").await.unwrap();
+    assert_eq!(layout["layout"]["assignments"][&sim], group);
+    // The saved session keeps its simulated-player count, and no cards.
+    env.relay.hub.flush().await;
+    let saved = env.store.get(&SessionKey::new(GUILD, "test-1")).unwrap();
+    assert_eq!(saved.test_players, 3);
+
+    // A real session gets no simulated players.
+    let (_, _, real) = env.join(ORGANIZER, ClientKind::Board).await;
+    assert!(
+        real["members"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|m| !m["name"].as_str().unwrap().starts_with("SIM "))
+    );
+}

@@ -31,6 +31,16 @@ the website) and the board on 107tbot.org connects to it; the Windows app comes 
 Every session with nobody connected is deleted at midnight Eastern each night. Cards are never
 written anywhere: they live in memory while someone is connected.
 
+## Test sessions
+
+A session the website created with `test_players` set (only people listed in the website's
+`FLEET_TEST_SESSION_USERS` may) is a TEST session: while anyone is connected, the relay plays
+that many simulated players in it (`src/sim.rs`), named `SIM …`, with ids no real Discord
+account can have yet. They fly, take damage, go down, die and respawn; organizers can put them
+in groups like anyone else. They exist only in memory and only in that session. Real sessions
+never get any. For local runs, `FC_DEV_TEST_PLAYERS=8` makes the `FC_DEV_SESSION` one a test
+session.
+
 ## Tokens
 
 `<payload>.<signature>`, both base64url without padding. The payload is JSON:

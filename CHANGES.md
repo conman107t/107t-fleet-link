@@ -7,6 +7,11 @@ this fork, newest first, alongside the per-file notices.
 
 ## Unreleased
 
+- `crates/fleet-command-relay/`: TEST sessions. A session with `test_players` set (by the
+  website, for allowed users only) gets that many simulated players played by the relay
+  (`src/sim.rs`, a port of `tools/fleet-command-sim`), in memory and in that session only. New
+  `test_players` in `SessionData` (`src/store.rs`), the simulator in `src/hub.rs`,
+  `FC_DEV_TEST_PLAYERS` for local runs, tests and README.
 - Star Citizen 5.0's telemetry passphrase. `crates/sc-game/src/client.rs` (changed) sends it with
   every call as the gRPC metadata `authorization: Bearer <passphrase>`, as CIG's Telemetry API
   documentation describes. It reports the game's refusals (no passphrase, wrong or remade

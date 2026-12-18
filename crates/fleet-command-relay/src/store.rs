@@ -59,6 +59,14 @@ pub struct SessionData {
     pub ended: bool,
     /// The next group id's number.
     pub next_group: u32,
+    /// A TEST session: this many simulated players, played by the relay (see `sim`). Only the
+    /// website sets it, for the people allowed to make test sessions; 0 for a real session.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub test_players: u8,
+}
+
+fn is_zero(n: &u8) -> bool {
+    *n == 0
 }
 
 impl SessionData {
@@ -74,6 +82,7 @@ impl SessionData {
             assignments: BTreeMap::new(),
             ended: false,
             next_group: 1,
+            test_players: 0,
         }
     }
 
