@@ -9,8 +9,7 @@ checked against.
 It is the single source for every client:
 
 - [`sc-game`](../crates/sc-game/README.md) compiles it at build time.
-- The contract tests in `crates/sc-service/contract/` load it to run a fake game.
-- Other clients (such as the Stream Deck plugin) vendor it from here.
+- `tools/sim-telemetry/validate.py` checks recordings against it.
 
 The service has three calls: `TelemetryStream` (a stream of frames), `ListTriggerableActions` and
 `TriggerGameAction`. Fields the game sends that are missing here are ignored when decoding, so a

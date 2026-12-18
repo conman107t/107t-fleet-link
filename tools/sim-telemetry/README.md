@@ -29,8 +29,7 @@ python3 tools/sim-telemetry/generate.py              # all scenarios, 5.0
 python3 tools/sim-telemetry/generate.py --game 4x    # all scenarios, as 4.x LIVE
 python3 tools/sim-telemetry/validate.py tools/sim-telemetry/recordings/*.jsonl
 
-cargo run -p sc-service -- --replay tools/sim-telemetry/recordings/combat.jsonl
-# then open http://127.0.0.1:47520
+cargo run -p fleet-command-app -- --replay tools/sim-telemetry/recordings/combat.jsonl
 ```
 
 The recordings are generated, not stored in git (`recordings/` is ignored). The seeds are fixed, so

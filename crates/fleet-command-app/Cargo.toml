@@ -19,10 +19,9 @@ path = "src/main.rs"
 embed-resource = "3"
 
 [dependencies]
-# Hardpoint's game connection, state model, card builder and consent, used unchanged.
+# Hardpoint's game connection, state model and consent (the card builder is in src/card.rs).
 sc-game = { path = "../sc-game" }
 sc-core = { path = "../sc-core" }
-sc-service = { path = "../sc-service" }
 fleet-proto = { path = "../fleet-proto" }
 serde.workspace = true
 serde_json.workspace = true

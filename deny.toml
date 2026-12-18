@@ -38,7 +38,7 @@ confidence-threshold = 0.9
 [bans]
 multiple-versions = "warn"
 # Path dependencies between our crates count as wildcards unless a crate says `publish = false`.
-# sc-app does; once sc-game, sc-core and sc-service do too, this can be "deny".
+# Once every crate here does, this can be "deny".
 wildcards = "warn"
 allow-wildcard-paths = true
 

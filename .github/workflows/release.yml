@@ -1,6 +1,7 @@
-# Builds hardpoint.exe, the Stream Deck plugin, 107T Fleet Command (fleet-command.exe) and its
-# relay (fleet-command-relay.exe) on a GitHub-hosted Windows runner and publishes them as a release.
-# (107T Fleet Link: changed to also build fleet-command.exe and fleet-command-relay.exe.)
+# Builds 107T Fleet Command (fleet-command.exe) and its relay (fleet-command-relay.exe) on a
+# GitHub-hosted Windows runner and publishes them as a release.
+# (107T Fleet Link: changed from Hardpoint's workflow, which built hardpoint.exe and the Stream
+# Deck plugin; this one builds only Fleet Command and its relay.)
 # A pushed version tag (v*) makes a release; a manual run is a dry run that only uploads the
 # build as a workflow artifact. No secrets and no code signing.
 name: release
@@ -18,8 +19,6 @@ jobs:
     permissions:
       contents: read
     outputs:
-      sha256: ${{ steps.sums.outputs.sha256 }}
-      sha256_plugin: ${{ steps.sums.outputs.sha256_plugin }}
       sha256_fleet: ${{ steps.sums.outputs.sha256_fleet }}
       sha256_relay: ${{ steps.sums.outputs.sha256_relay }}
     defaults:
@@ -51,45 +50,29 @@ jobs:
           cargo install cargo-deny --locked
           cargo deny check
 
-      - name: Build hardpoint.exe, fleet-command.exe and fleet-command-relay.exe
+      - name: Build fleet-command.exe and fleet-command-relay.exe
         run: |
           # The build machine's paths are remapped so none of them end up in the exe.
           root="$(cygpath -w "$GITHUB_WORKSPACE")"
           cargo_home="$(cygpath -w "${CARGO_HOME:-$USERPROFILE/.cargo}")"
-          export RUSTFLAGS="-C target-feature=+crt-static --remap-path-prefix=$root=/hardpoint --remap-path-prefix=$cargo_home\\registry\\src=/cargo/registry --remap-path-prefix=$cargo_home\\git\\checkouts=/cargo/git --remap-path-prefix=$(cygpath -w "$USERPROFILE")=/build"
-          cargo build --release --locked --target x86_64-pc-windows-msvc -p sc-app -p fleet-command-app -p fleet-command-relay
+          export RUSTFLAGS="-C target-feature=+crt-static --remap-path-prefix=$root=/fleet-command --remap-path-prefix=$cargo_home\\registry\\src=/cargo/registry --remap-path-prefix=$cargo_home\\git\\checkouts=/cargo/git --remap-path-prefix=$(cygpath -w "$USERPROFILE")=/build"
+          cargo build --release --locked --target x86_64-pc-windows-msvc -p fleet-command-app -p fleet-command-relay
           mkdir -p dist
-          cp target/x86_64-pc-windows-msvc/release/hardpoint.exe dist/
           cp target/x86_64-pc-windows-msvc/release/fleet-command.exe dist/
           cp target/x86_64-pc-windows-msvc/release/fleet-command-relay.exe dist/
-
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: "22"
-
-      - name: Test and pack the Stream Deck plugin
-        working-directory: streamdeck
-        run: |
-          node --version
-          npm ci
-          npm test
-          npm run pack
-          cp dist/games.spyincognito.hardpoint.fleet.streamDeckPlugin ../dist/
 
       - name: Checksums
         id: sums
         working-directory: dist
         run: |
-          sha256sum hardpoint.exe games.spyincognito.hardpoint.fleet.streamDeckPlugin fleet-command.exe fleet-command-relay.exe > SHA256SUMS
+          sha256sum fleet-command.exe fleet-command-relay.exe > SHA256SUMS
           cat SHA256SUMS
-          echo "sha256=$(sha256sum hardpoint.exe | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
-          echo "sha256_plugin=$(sha256sum games.spyincognito.hardpoint.fleet.streamDeckPlugin | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           echo "sha256_fleet=$(sha256sum fleet-command.exe | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           echo "sha256_relay=$(sha256sum fleet-command-relay.exe | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: hardpoint-windows
+          name: fleet-command-windows
           path: dist/
           if-no-files-found: error
 
@@ -111,15 +94,13 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: hardpoint-windows
+          name: fleet-command-windows
           path: dist
 
       - name: Build provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
-            dist/hardpoint.exe
-            dist/games.spyincognito.hardpoint.fleet.streamDeckPlugin
             dist/fleet-command.exe
             dist/fleet-command-relay.exe
 
@@ -127,32 +108,28 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-          SHA256: ${{ needs.build.outputs.sha256 }}
-          SHA256_PLUGIN: ${{ needs.build.outputs.sha256_plugin }}
           SHA256_FLEET: ${{ needs.build.outputs.sha256_fleet }}
           SHA256_RELAY: ${{ needs.build.outputs.sha256_relay }}
         run: |
           cat > notes.md <<NOTES
-          Hardpoint ${TAG}, a Star Citizen ship dashboard for Windows.
+          107T Fleet Command ${TAG}, for 107T fleet sessions on 107tbot.org (Windows).
 
-          Download hardpoint.exe and, if you use a Stream Deck, the Hardpoint Fleet Status plugin
-          games.spyincognito.hardpoint.fleet.streamDeckPlugin. Check each against SHA256SUMS:
+          Members need only fleet-command.exe. Check it against SHA256SUMS:
 
-              ${SHA256}  hardpoint.exe
-              ${SHA256_PLUGIN}  games.spyincognito.hardpoint.fleet.streamDeckPlugin
               ${SHA256_FLEET}  fleet-command.exe
               ${SHA256_RELAY}  fleet-command-relay.exe
 
-          fleet-command.exe is 107T Fleet Command, which sends your chosen status to a 107T fleet
-          session on 107tbot.org. It needs the Microsoft Edge WebView2 runtime (built into Windows 11).
-          fleet-command-relay.exe is its relay, for the server that hosts fleet sessions; members do
-          not need it.
+          fleet-command.exe sends the status you choose to a 107T fleet session. It needs the
+          Microsoft Edge WebView2 runtime (built into Windows 11). fleet-command-relay.exe is the
+          relay, for the server that hosts fleet sessions; members do not need it.
 
-          Build provenance is attested for all four files (gh attestation verify <file> --repo ${GITHUB_REPOSITORY}).
+          Build provenance is attested for both files (gh attestation verify <file> --repo ${GITHUB_REPOSITORY}).
           The exe is not code-signed yet, so Windows SmartScreen may warn on first run.
-          The plugin needs Stream Deck 7.1 or later; double-click it and Stream Deck installs it.
 
-          Spy Incognito Games. Licensed under the Apache License, Version 2.0.
+          Based on Hardpoint by Spy Incognito Games. Licensed under the Apache License, Version 2.0.
           NOTES
-          gh release create "$TAG" dist/hardpoint.exe dist/games.spyincognito.hardpoint.fleet.streamDeckPlugin dist/fleet-command.exe dist/fleet-command-relay.exe dist/SHA256SUMS \
-            --repo "$GITHUB_REPOSITORY" --title "Hardpoint $TAG" --notes-file notes.md --verify-tag
+          # A tag with a hyphen (v0.2.0-test.1) is published as a pre-release.
+          pre=()
+          case "$TAG" in *-*) pre=(--prerelease) ;; esac
+          gh release create "$TAG" dist/fleet-command.exe dist/fleet-command-relay.exe dist/SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --title "107T Fleet Command $TAG" --notes-file notes.md --verify-tag "${pre[@]}"

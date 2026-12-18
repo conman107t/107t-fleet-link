@@ -27,5 +27,5 @@ cargo test -p sc-core
 
 ## Used by
 
-[`sc-service`](../sc-service/README.md). It reads the game through
+[`fleet-command-app`](../fleet-command-app/README.md). It reads the game through
 [`sc-game`](../sc-game/README.md).

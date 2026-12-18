@@ -1,12 +1,12 @@
 [workspace]
 resolver = "2"
-members = ["crates/fleet-proto", "crates/sc-game", "crates/sc-core", "crates/sc-service", "crates/sc-app", "tools/fleet-sim", "crates/fleet-command-relay", "crates/fleet-command-app"]
+members = ["crates/fleet-proto", "crates/sc-game", "crates/sc-core", "crates/fleet-command-relay", "crates/fleet-command-app"]
 
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
 license = "Apache-2.0"
-authors = ["Spy Incognito <spy.incognito.games@gmail.com>"]
+authors = ["conman107t", "Spy Incognito Games (original Hardpoint)"]
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

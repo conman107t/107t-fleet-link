@@ -8,6 +8,7 @@
 
 pub mod app;
 pub mod board;
+pub mod card;
 pub mod instance;
 pub mod login;
 pub mod sender;

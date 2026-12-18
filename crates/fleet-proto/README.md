@@ -31,5 +31,5 @@ cargo test -p fleet-proto
 
 ## Used by
 
-- [`sc-service`](../sc-service/README.md): Hardpoint's fleet client and fleet panel.
-- The CIC relay, pinned by tag.
+- [`fleet-command-app`](../fleet-command-app/README.md): the card's fields and the consent filter.
+- [`fleet-command-relay`](../fleet-command-relay/README.md): the card type.

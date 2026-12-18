@@ -15,7 +15,8 @@ Elsewhere the control page opens in the browser (for development). The release w
 
 - `sc-game`: the game's telemetry connection (gRPC on 127.0.0.1:2942), and replaying recordings.
 - `sc-core`: the state model that turns frames into values, with staleness.
-- `sc-service::fleet::card`: the card builder and the UP / DOWNED / DEAD / RESPAWNED tracker.
+- `card` (this crate, moved from Hardpoint's `sc-service`): the card builder and the UP / DOWNED /
+  DEAD / RESPAWNED tracker.
 - `fleet-proto`: the card's fields, and the per-field consent with its last-guard filter.
 
 ## Modules

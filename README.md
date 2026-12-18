@@ -40,9 +40,9 @@ design in [`docs/fleet-link/DESIGN.md`](docs/fleet-link/DESIGN.md).
 | `crates/fleet-command-relay` | The relay that passes status cards between the session's players |
 | `crates/fleet-proto` | The card's fields and per-field consent (from Hardpoint) |
 | `crates/sc-game`, `crates/sc-core` | The game's telemetry connection and state model (from Hardpoint) |
-| `crates/sc-service` | The card builder and life-state tracker are used from here (from Hardpoint) |
-
-Other folders are Hardpoint's and are kept as they were; they are not part of Fleet Command.
+| `schema` | The game's telemetry schema, compiled into `sc-game` |
+| `tools` | The identity check run before every push, and test tools (simulated players and telemetry) |
+| `docs/fleet-link` | The design |
 
 ## Build from source
 

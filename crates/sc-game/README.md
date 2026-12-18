@@ -29,5 +29,4 @@ The tests run against an in-process fake gRPC server (`tests/fake_server`), not 
 
 ## Used by
 
-[`sc-core`](../sc-core/README.md), [`sc-service`](../sc-service/README.md) and
-[`sc-app`](../sc-app/README.md).
+[`sc-core`](../sc-core/README.md) and [`fleet-command-app`](../fleet-command-app/README.md).

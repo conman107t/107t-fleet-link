@@ -7,6 +7,25 @@ this fork, newest first, alongside the per-file notices.
 
 ## Unreleased
 
+- Removed the Hardpoint parts that 107T Fleet Command does not use: the Hardpoint desktop app
+  (`crates/sc-app`), its service, portal and dashboards (`crates/sc-service`), its web pages
+  (`pages/`), the Stream Deck plugin (`streamdeck/`), `tools/fleet-sim` and its `Dockerfile`,
+  `tools/build-release.sh`, `tools/check-unit-grid.sh`, the JavaScript tests (`tests/`),
+  `PROTOCOL.md`, and the Hardpoint wiki and screenshots (`docs/wiki`, `docs/screenshots`). They
+  stay in the git history.
+- `crates/fleet-command-app/src/card.rs`: the card builder and life-state tracker, moved from
+  `crates/sc-service/src/fleet/card.rs` with `tone_of_text` and `shield_faces` from
+  `crates/sc-service/src/portal/status.rs` and the card tests from
+  `crates/sc-service/src/fleet/tests.rs`, unchanged apart from the imports, so the app no longer
+  depends on `sc-service`.
+- `.github/workflows/release.yml`: builds and releases only `fleet-command.exe` and
+  `fleet-command-relay.exe`, with 107T Fleet Command release notes and title; a tag with a hyphen
+  is published as a pre-release.
+- `NOTICE`: the original Hardpoint notice's third-party entries (for `pages/` and `streamdeck/`)
+  are left out now that those parts are gone; the Hardpoint notice itself is kept.
+- `Cargo.toml` (workspace members and authors), `deny.toml` (a comment), `crates/README.md`,
+  `tools/README.md`, `schema/README.md`, `tools/sim-telemetry/README.md` and the `sc-game`,
+  `sc-core` and `fleet-proto` READMEs: updated for the removals.
 - `README.md`: rewritten for 107T Fleet Link (what the app does, safety, layout, build, licence);
   Hardpoint's feature and install text removed. The attribution, NOTICE and LICENSE are kept.
 - `crates/fleet-command-app/`: the Fleet tab is now the website's board, using the whole window:
