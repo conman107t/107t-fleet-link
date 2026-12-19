@@ -121,6 +121,48 @@ fn map_key(key: &MapKey) -> String {
     }
 }
 
+/// Where the game sent fields this schema does not know, as `path.number` (e.g.
+/// `game.debug.12`), skipping numbers the schema reserves on purpose. Field numbers only, never
+/// values: for spotting fields a new game build added or moved.
+pub fn unknown_field_paths(message: &DynamicMessage) -> Vec<String> {
+    let mut out = Vec::new();
+    collect_unknown(message, "", &mut out);
+    out
+}
+
+fn collect_unknown(message: &DynamicMessage, path: &str, out: &mut Vec<String>) {
+    let descriptor = prost_reflect::ReflectMessage::descriptor(message);
+    let reserved: Vec<_> = descriptor.reserved_ranges().collect();
+    for field in message.unknown_fields() {
+        let n = field.number();
+        if !reserved.iter().any(|r| r.contains(&n)) {
+            out.push(if path.is_empty() {
+                n.to_string()
+            } else {
+                format!("{path}.{n}")
+            });
+        }
+    }
+    for (field, value) in message.fields() {
+        let child = if path.is_empty() {
+            field.name().to_owned()
+        } else {
+            format!("{path}.{}", field.name())
+        };
+        match value {
+            Value::Message(m) => collect_unknown(m, &child, out),
+            Value::List(items) => {
+                for item in items {
+                    if let Value::Message(m) = item {
+                        collect_unknown(m, &child, out);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
 /// A message from JSON in the frame shape (proto field names, enum names, 64-bit integers as
 /// strings or numbers). Unknown fields are an error.
 pub fn from_json(

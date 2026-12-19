@@ -7,6 +7,9 @@ this fork, newest first, alongside the per-file notices.
 
 ## Unreleased
 
+- Game data panel: a Shard ID row, and a note listing where the game sent fields this schema does
+  not know, by number only (`sc_game::schema::unknown_field_paths`, `GameClient::unknown_fields`;
+  reserved numbers skipped, values never read). For finding the shard name on live 5.0.
 - `schema/sc_game_telemetry_v1.proto`: Star Citizen 5.0 sections from the community schema for
   5.0.202.35026 PTU: frame header, `game` (state, menu, mode, debug with shard name, ping and
   FPS), `actor.state.operator_mode` and `vehicle.state.quantum_travel`. The player's name,

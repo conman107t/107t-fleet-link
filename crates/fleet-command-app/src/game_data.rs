@@ -106,6 +106,7 @@ pub fn groups(state: &StateModel) -> Vec<Group> {
                 ),
                 row("Mode", text(state, "game.game_mode")),
                 row("Shard", text(state, "game.debug.shard_name")),
+                row("Shard ID", text(state, "game.debug.shard_id")),
                 row(
                     "Ping",
                     with_unit(number(state, "game.debug.network.ping_ms"), 0, " ms"),

@@ -220,3 +220,26 @@ fn the_players_name_location_contract_and_crimestat_are_never_decoded() {
         json!({ "actor": { "state": { "operator_mode": "ACTOR_OPERATOR_MODE_MINING" } } })
     );
 }
+
+#[test]
+fn unknown_fields_are_reported_by_number_and_reserved_ones_are_not() {
+    // game.debug with field 12 (a string the schema does not know), and actor.state with
+    // player_name (9, reserved on purpose).
+    let debug: Vec<u8> = [vec![0x62, 3], b"abc".to_vec()].concat();
+    let game = [vec![0x2A, debug.len() as u8], debug].concat();
+    let state: Vec<u8> = [vec![0x4A, 4], b"Name".to_vec()].concat();
+    let actor = [vec![0x12, state.len() as u8], state].concat();
+    let response = [
+        vec![0x4A, game.len() as u8],
+        game,
+        vec![0x32, actor.len() as u8],
+        actor,
+    ]
+    .concat();
+    let message = DynamicMessage::decode(
+        schema::message("TelemetryStreamResponse"),
+        response.as_slice(),
+    )
+    .unwrap();
+    assert_eq!(schema::unknown_field_paths(&message), ["game.debug.12"]);
+}

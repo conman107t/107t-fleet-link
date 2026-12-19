@@ -153,6 +153,8 @@ async fn state(State(ui): State<Ui>) -> Response {
         "card": app.card(&name),
         // The 5.0 extras, for the Game data panel: this screen only, never sent anywhere.
         "gameData": game_data,
+        // Where the game sent fields this app does not know: numbers only, never values.
+        "unknownFields": app.game.as_ref().map(|g| g.unknown_fields()).unwrap_or_default(),
     }))
     .into_response()
 }

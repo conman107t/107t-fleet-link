@@ -1,4 +1,5 @@
 use std::{
+    collections::BTreeSet,
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
@@ -161,6 +162,8 @@ pub fn check_passphrase(passphrase: &str) -> Result<(), InvalidPassphrase> {
 pub struct GameClient {
     grpc: Mutex<Option<Grpc<Channel>>>,
     auth: Arc<Mutex<Auth>>,
+    /// Unknown field paths seen in frames (see [`schema::unknown_field_paths`]), at most 64.
+    unknown: Arc<Mutex<BTreeSet<String>>>,
     list_timeout: Duration,
     trigger_timeout: Duration,
 }
@@ -180,6 +183,7 @@ impl GameClient {
         Ok(Self {
             grpc: Mutex::new(Some(Grpc::new(endpoint.connect_lazy()))),
             auth: Arc::default(),
+            unknown: Arc::default(),
             list_timeout: options.list_timeout,
             trigger_timeout: options.trigger_timeout,
         })
@@ -217,6 +221,12 @@ impl GameClient {
     /// Why the game refused the last call, until a call succeeds.
     pub fn problem(&self) -> Option<GameProblem> {
         lock(&self.auth).problem
+    }
+
+    /// Where the game has sent fields this schema does not know, since this client started:
+    /// field numbers only (e.g. `game.debug.12`), never values.
+    pub fn unknown_fields(&self) -> Vec<String> {
+        lock(&self.unknown).iter().cloned().collect()
     }
 
     fn grpc(&self) -> Result<Grpc<Channel>, Status> {
@@ -266,9 +276,11 @@ impl GameClient {
 impl GameApi for GameClient {
     fn open_stream(&self) -> FrameStream {
         let auth = Arc::clone(&self.auth);
+        let unknown = Arc::clone(&self.unknown);
         let start = StreamState::Connecting(self.grpc());
         Box::pin(stream::unfold(start, move |state| {
             let auth = Arc::clone(&auth);
+            let unknown = Arc::clone(&unknown);
             async move {
                 let mut streaming = match state {
                     StreamState::Connecting(grpc) => match open_telemetry(grpc, &auth).await {
@@ -283,6 +295,15 @@ impl GameApi for GameClient {
                 match streaming.message().await {
                     Ok(Some(message)) => {
                         lock(&auth).accepted();
+                        let paths = schema::unknown_field_paths(&message);
+                        if !paths.is_empty() {
+                            let mut seen = lock(&unknown);
+                            for p in paths {
+                                if seen.len() < 64 {
+                                    seen.insert(p);
+                                }
+                            }
+                        }
                         Some((Ok(schema::to_json(&message)), StreamState::Open(streaming)))
                     }
                     Ok(None) => None,

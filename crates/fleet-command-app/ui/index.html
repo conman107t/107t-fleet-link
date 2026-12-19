@@ -192,6 +192,7 @@
   <section class="wide">
     <h2>Game data</h2>
     <div class="game-data" id="game-data"></div>
+    <p class="note" id="unknown-fields" hidden></p>
     <p class="note">New in Star Citizen 5.0, shown here so you can see what the game sends. It stays on this computer: none of it is on your card or sent to anyone. — means the game is not sending it right now.</p>
   </section>
 </main>
@@ -323,7 +324,10 @@ function drawCard(card, fields) {
     ? "Nothing chosen to send." : "— means the game is not sending that right now.";
 }
 
-function drawGameData(groups) {
+function drawGameData(groups, unknown) {
+  const u = $("unknown-fields");
+  u.hidden = !(unknown && unknown.length);
+  if (!u.hidden) u.textContent = "The game also sent fields this app doesn't know yet (by number, values not read): " + unknown.join(", ");
   const box = $("game-data");
   box.textContent = "";
   for (const g of groups || []) {
@@ -414,7 +418,7 @@ async function tick() {
   drawLink(s.link);
   drawFields(s.fields);
   drawCard(s.card, s.fields);
-  drawGameData(s.gameData);
+  drawGameData(s.gameData, s.unknownFields);
 }
 
 function showError(e) { const p = $("session-error"); p.textContent = e.message; p.hidden = false; setTimeout(() => { p.hidden = true; }, 6000); }
