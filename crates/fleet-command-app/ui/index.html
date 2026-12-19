@@ -401,7 +401,7 @@ async function tick() {
   let s;
   try { s = await api("/state"); } catch (e) { $("game-text").textContent = "The app is not running."; $("game-dot").className = "dot bad"; return; }
   $("version").textContent = "v" + s.version;
-  const g = { live: ["live", "Telemetry live"], waiting: ["wait", "Waiting for the game…"], idle: ["", "Not reading the game"] }[s.game];
+  const g = { live: ["live", "Telemetry live"], waiting: ["wait", "Waiting for the game…"], frozen: ["bad", "The game's telemetry stopped updating. Reconnecting…"], idle: ["", "Not reading the game"] }[s.game];
   $("game-dot").className = "dot " + g[0]; $("game-text").textContent = g[1];
   if (s.game !== "live" && s.passphrase && s.passphrase.problem) { $("game-dot").className = "dot bad"; $("game-text").textContent = "The game is running but won't share its telemetry yet"; }
   drawPassphrase(s.passphrase, s.game);

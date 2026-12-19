@@ -376,3 +376,58 @@ async fn dropping_the_link_cancels_the_stream() {
     settle().await;
     assert!(game.cancelled(0));
 }
+
+// 107T Fleet Link: added.
+fn numbered(sequence: u64) -> Frame {
+    json!({ "header": { "sequence": sequence.to_string() }, "actor": {} })
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_frame_number_stuck_for_seconds_is_frozen_and_the_stream_is_reopened() {
+    let (game, link) = setup();
+    let frames = Recorder::default();
+    let _subscription = link.subscribe(frames.listener());
+
+    game.send(numbered(1)).await;
+    advance(1000).await;
+    // A number repeated briefly (one frame split in parts) is still used.
+    game.send(numbered(1)).await;
+    assert_eq!(frames.count(), 2);
+    assert_eq!(link.status(), LinkStatus::Live);
+
+    advance(2000).await;
+    // Stuck for 3 s: old data, not used (the last used frame, at 1 s, is live until 4 s).
+    game.send(numbered(1)).await;
+    assert_eq!(frames.count(), 2);
+    assert_eq!(link.status(), LinkStatus::Live);
+    advance(1000).await;
+    game.send(numbered(1)).await;
+    assert_eq!(frames.count(), 2);
+    assert_eq!(link.status(), LinkStatus::Frozen);
+
+    // Repeats stop: plain waiting.
+    advance(3000).await;
+    assert_eq!(link.status(), LinkStatus::Waiting);
+
+    // Nothing usable for 10 s: the stream is reopened, and it may count from anywhere.
+    advance(3999).await;
+    assert_eq!(game.count(), 1);
+    advance(1).await;
+    assert_eq!(game.count(), 2);
+    game.send(numbered(1)).await;
+    assert_eq!(frames.count(), 3);
+    assert_eq!(link.status(), LinkStatus::Live);
+}
+
+#[tokio::test(start_paused = true)]
+async fn moving_frame_numbers_stay_live() {
+    let (game, link) = setup();
+    let frames = Recorder::default();
+    let _subscription = link.subscribe(frames.listener());
+    for n in 1..=10 {
+        game.send(numbered(n)).await;
+        advance(1000).await;
+    }
+    assert_eq!(frames.count(), 10);
+    assert_eq!(game.count(), 1);
+}

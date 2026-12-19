@@ -92,6 +92,9 @@ pub enum LinkStatus {
     Live,
     /// The stream is open or being reopened, but no frame has arrived recently.
     Waiting,
+    /// 107T Fleet Link: added. Frames still arrive but the game's frame number has stopped
+    /// moving, so they repeat old data; it is not used and the stream is reopened.
+    Frozen,
     /// Nothing is listening for frames (no subscribers).
     Idle,
 }

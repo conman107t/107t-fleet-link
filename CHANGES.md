@@ -7,6 +7,11 @@ this fork, newest first, alongside the per-file notices.
 
 ## Unreleased
 
+- Frozen-stream check (`crates/sc-game/src/link.rs`): when the game keeps sending frames but its
+  frame number (`header.sequence`) has not moved for 3 seconds, those frames are not used, the
+  link reports a new `LinkStatus::Frozen`, and the stream is reopened by the existing silence
+  check. The card goes stale instead of showing old data as current. Frames without a header
+  are never treated as frozen. The Status tab shows it; the fake game now numbers its frames.
 - Game data panel: a Shard ID row, and a note listing where the game sent fields this schema does
   not know, by number only (`sc_game::schema::unknown_field_paths`, `GameClient::unknown_fields`;
   reserved numbers skipped, values never read). For finding the shard name on live 5.0.

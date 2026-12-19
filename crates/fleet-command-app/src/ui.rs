@@ -126,6 +126,7 @@ async fn state(State(ui): State<Ui>) -> Response {
     let game = match app.core.link_status() {
         LinkStatus::Live => "live",
         LinkStatus::Waiting => "waiting",
+        LinkStatus::Frozen => "frozen",
         LinkStatus::Idle => "idle",
     };
     let name = account.as_ref().map(|a| a.name.clone()).unwrap_or_default();

@@ -42,7 +42,14 @@ async fn main() {
     });
     let server = start_fake_server(FakeServerOptions {
         // Twenty frames a second for about ten minutes per stream.
-        frames: vec![frame; 12_000],
+        // Each frame numbered as the game numbers them, so the frozen-stream check sees them move.
+        frames: (1..=12_000u64)
+            .map(|n| {
+                let mut f = frame.clone();
+                f["header"] = json!({ "sequence": n.to_string() });
+                f
+            })
+            .collect(),
         frame_interval: Some(Duration::from_millis(50)),
         after_frames: AfterFrames::Hold,
         passphrase: Some(passphrase),

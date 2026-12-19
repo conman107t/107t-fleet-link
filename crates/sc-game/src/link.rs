@@ -199,6 +199,10 @@ struct State {
     attempt: usize,
     opened_at: Option<Instant>,
     last_frame_at: Option<Instant>,
+    /// The current stream's last frame number (`header.sequence`) and when it last changed.
+    sequence: Option<(u64, Instant)>,
+    /// When a frozen frame (one whose number had not moved for `stale`) last arrived.
+    last_frozen_at: Option<Instant>,
     reconnect_timer: Option<Timer>,
     silence_timer: Option<Timer>,
     stale_timer: Option<Timer>,
@@ -216,6 +220,8 @@ impl Default for State {
             attempt: 0,
             opened_at: None,
             last_frame_at: None,
+            sequence: None,
+            last_frozen_at: None,
             reconnect_timer: None,
             silence_timer: None,
             stale_timer: None,
@@ -234,9 +240,37 @@ impl State {
         if self.frame_listeners.is_empty() {
             return LinkStatus::Idle;
         }
-        match self.last_frame_at {
-            Some(at) if at.elapsed() < stale => LinkStatus::Live,
-            _ => LinkStatus::Waiting,
+        let recent = |at: Option<Instant>| at.is_some_and(|at| at.elapsed() < stale);
+        if recent(self.last_frame_at) {
+            LinkStatus::Live
+        } else if recent(self.last_frozen_at) {
+            LinkStatus::Frozen
+        } else {
+            LinkStatus::Waiting
+        }
+    }
+
+    /// 107T Fleet Link: added. Whether this frame only repeats a frame number that has not moved
+    /// for `stale`. A game sends one number per frame, and may split a frame into several
+    /// messages, so a number repeated briefly is normal; one stuck for seconds is a frozen
+    /// stream. Frames without a header are never frozen.
+    fn is_frozen(&mut self, frame: &Frame, stale: Duration) -> bool {
+        let Some(number) = frame_number(frame) else {
+            return false;
+        };
+        let now = Instant::now();
+        match self.sequence {
+            Some((last, since)) if last == number => {
+                if now.duration_since(since) >= stale {
+                    self.last_frozen_at = Some(now);
+                    return true;
+                }
+                false
+            }
+            _ => {
+                self.sequence = Some((number, now));
+                false
+            }
         }
     }
 
@@ -257,6 +291,8 @@ impl State {
     /// Stops listening to the current stream (if any) without touching subscribers.
     fn drop_stream(&mut self) {
         self.generation += 1;
+        // A new stream may count its frames from anywhere.
+        self.sequence = None;
         if let Some(stream) = self.stream.take() {
             stream.abort();
         }
@@ -269,6 +305,7 @@ impl State {
         self.clear_timer(TimerKind::Stale);
         self.attempt = 0;
         self.last_frame_at = None;
+        self.last_frozen_at = None;
     }
 }
 
@@ -286,6 +323,16 @@ impl Shared {
         let listeners: Vec<FrameListener> = {
             let mut state = lock(&self.state);
             if state.generation != generation {
+                return;
+            }
+            if state.is_frozen(frame, self.options.stale) {
+                // Not passed on and not counted as heard: the state goes stale, the card says
+                // so, and the silence check reopens the stream.
+                if state.stale_timer.is_none() {
+                    self.set_timer(&mut state, TimerKind::Stale, self.options.stale);
+                }
+                drop(state);
+                self.update_status();
                 return;
             }
             state.last_frame_at = Some(Instant::now());
@@ -370,10 +417,10 @@ impl Shared {
                     false
                 }
                 TimerKind::Stale => {
-                    let Some(last_frame_at) = state.last_frame_at else {
+                    let Some(last_heard) = state.last_frame_at.max(state.last_frozen_at) else {
                         return;
                     };
-                    match remaining(last_frame_at + self.options.stale) {
+                    match remaining(last_heard + self.options.stale) {
                         Some(delay) => {
                             self.set_timer(&mut state, TimerKind::Stale, delay);
                             false
@@ -465,5 +512,15 @@ async fn pump(link: Weak<Shared>, generation: u64, mut stream: FrameStream) {
     drop(stream);
     if let Some(shared) = link.upgrade() {
         shared.handle_end(generation);
+    }
+}
+
+/// 107T Fleet Link: added. The frame's number from the game (`header.sequence`, a 64-bit
+/// integer, so a string in the JSON), if it sent one.
+fn frame_number(frame: &Frame) -> Option<u64> {
+    match frame.get("header")?.get("sequence")? {
+        serde_json::Value::String(s) => s.parse().ok(),
+        serde_json::Value::Number(n) => n.as_u64(),
+        _ => None,
     }
 }
