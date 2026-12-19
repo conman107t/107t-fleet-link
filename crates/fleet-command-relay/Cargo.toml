@@ -15,7 +15,7 @@ name = "fleet-command-relay"
 path = "src/main.rs"
 
 [dependencies]
-fleet-proto = { path = "../fleet-proto" }
+fleet-card = { path = "../fleet-card" }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

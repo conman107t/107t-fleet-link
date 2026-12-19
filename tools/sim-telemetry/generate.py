@@ -4,7 +4,7 @@
 """Generate simulated Star Citizen telemetry recordings for development without the game.
 
 Each scenario is written as a recording in the format Hardpoint's replay reads
-(`crates/sc-game/src/replay.rs`): one JSON object per line, `{"t": <ms>, "frame": {...}}`, where
+(`crates/fleet-game/src/replay.rs`): one JSON object per line, `{"t": <ms>, "frame": {...}}`, where
 the frame is a decoded `TelemetryStreamResponse` from `schema/sc_game_telemetry_v1.proto`
 (snake_case field names, enums by name, 64-bit integers as strings, absent fields left out).
 

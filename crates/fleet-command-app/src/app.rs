@@ -7,13 +7,13 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use crate::card::{EVENT_RESPAWN, LifeTracker, REVIVED_AT, Sender, build_card, health_fraction};
-use fleet_proto::card::{Card, FieldValue, Fields, Life, Tone, card_fields};
-use fleet_proto::consent::{Subscription, filter_card};
-use sc_core::ControlCore;
-use sc_core::state::Freshness;
-use sc_core::state::StateModel;
-use sc_core::state::values::DASH;
-use sc_game::GameClient;
+use fleet_card::card::{Card, FieldValue, Fields, Life, Tone, card_fields};
+use fleet_card::consent::{Subscription, filter_card};
+use fleet_game::GameClient;
+use fleet_game::TelemetryCore;
+use fleet_game::state::Freshness;
+use fleet_game::state::StateModel;
+use fleet_game::state::values::DASH;
 use serde::{Deserialize, Serialize};
 use tokio::sync::watch;
 
@@ -55,7 +55,7 @@ pub enum LinkView {
 
 pub struct App {
     pub site: Site,
-    pub core: Arc<ControlCore>,
+    pub core: Arc<TelemetryCore>,
     pub vault: Vault,
     settings_path: PathBuf,
     settings: Mutex<Settings>,
@@ -85,7 +85,7 @@ pub fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 impl App {
     pub fn new(
         site: Site,
-        core: Arc<ControlCore>,
+        core: Arc<TelemetryCore>,
         vault: Vault,
         settings_path: PathBuf,
         game: Option<Arc<GameClient>>,

@@ -5,7 +5,7 @@
 //! They exist only in the relay's memory and only in their own session; nothing about them is
 //! stored. No real player's data is involved.
 
-use fleet_proto::Card;
+use fleet_card::Card;
 use serde_json::{Value, json};
 
 /// At most this many simulated players in one session.

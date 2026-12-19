@@ -52,7 +52,7 @@ start for any activity, from a three-person mining run to a full op.
 - **Website**: the existing Next.js site on Vercel. It never holds a live connection itself; it
   checks who you are and hands out short-lived tokens for the relay.
 - **Relay**: one Rust program on a self-hosted server, reusing Hardpoint's card, consent and roll-up
-  code (`fleet-proto`) so the app and relay agree on the card format.
+  code (`fleet-card`) so the app and relay agree on the card format.
 - **Database**: the bot's Turso database, new `fleet_*` tables (section 7). Cards are never stored.
 
 ## 3. Who can do what

@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
-use fleet_proto::Card;
+use fleet_card::Card;
 use tokio::sync::{mpsc, oneshot};
 
 use crate::protocol::{ClientMsg, Layout, MemberView, ServerMsg, SessionInfo, You};
@@ -361,9 +361,6 @@ impl Hub {
             ClientMsg::Card { mut card } => {
                 if claims.client != ClientKind::App {
                     return refuse("only the app sends cards");
-                }
-                if card.ship_unit().is_some() {
-                    return refuse("ship cards are not accepted");
                 }
                 card.member = claims.sub.clone();
                 card.handle = claims.name.clone();

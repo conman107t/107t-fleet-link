@@ -3,7 +3,7 @@
 //! screen only. None of it goes on the card or to the relay; it is here to see which fields the
 //! live game actually sends before any feature relies on them.
 
-use sc_core::state::{Freshness, StateModel};
+use fleet_game::state::{Freshness, StateModel};
 use serde::Serialize;
 use serde_json::Value;
 

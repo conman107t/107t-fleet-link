@@ -4,8 +4,8 @@
 
 use std::path::{Path, PathBuf};
 
-use fleet_proto::card::{Consent, Sharing, card_fields};
-use fleet_proto::consent::SendConsent;
+use fleet_card::card::{Consent, Sharing, card_fields};
+use fleet_card::consent::SendConsent;
 use serde::{Deserialize, Serialize};
 
 pub const FOLDER: &str = "107T Fleet Command";

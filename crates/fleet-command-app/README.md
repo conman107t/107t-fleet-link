@@ -11,13 +11,15 @@ the 107T icon and a tray icon; closing the window keeps it sending, and Quit in 
 Elsewhere the control page opens in the browser (for development). The release workflow builds
 `fleet-command.exe` on GitHub's Windows machines.
 
-## What it reuses from Hardpoint, unchanged
+## What it builds on
 
-- `sc-game`: the game's telemetry connection (gRPC on 127.0.0.1:2942), and replaying recordings.
-- `sc-core`: the state model that turns frames into values, with staleness.
+- `fleet-game`: the game's telemetry connection (gRPC on 127.0.0.1:2942, read only), replaying
+  recordings, and the state model that turns frames into values, with staleness (from
+  Hardpoint's `sc-game` and `sc-core`).
 - `card` (this crate, moved from Hardpoint's `sc-service`): the card builder and the UP / DOWNED /
   DEAD / RESPAWNED tracker.
-- `fleet-proto`: the card's fields, and the per-field consent with its last-guard filter.
+- `fleet-card`: the card's fields, and the per-field consent with its last-guard filter (from
+  Hardpoint's `fleet-proto`).
 
 ## Modules
 

@@ -7,6 +7,15 @@ this fork, newest first, alongside the per-file notices.
 
 ## Unreleased
 
+- Hardpoint cleanup, stages 2 and 3. `crates/fleet-proto` is now `crates/fleet-card`: only the
+  card and consent modules are kept; hello, identity keys, invites, roles, unit structure,
+  roll-ups, relay ship cards and wire messages are removed (Fleet Command's relay never used
+  them), and the crate no longer depends on ed25519, SHA-256, base64 or a random-number source
+  (the app and relay still use some of these for their own login and tokens). `crates/sc-game`
+  and the state half of `crates/sc-core` are merged into `crates/fleet-game`; Hardpoint's action
+  engine, keybinding catalog, sequences, and the calls that list and trigger game actions are
+  removed, so Fleet Command has no way to send anything to the game. `ControlCore` is now the
+  read-only `TelemetryCore`. A test checks the client only ever opens the telemetry stream.
 - `.github/workflows/release.yml`: code signing with Azure Artifact Signing, in a separate `sign`
   job after the build. Only that job may ask for a GitHub OIDC token, and it runs no project
   code. It signs in to Azure without any secret, through the `signing` environment (allowed for

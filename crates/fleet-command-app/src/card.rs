@@ -2,7 +2,7 @@
 // tone_of_text and shield_faces from crates/sc-service/src/portal/status.rs and the card tests from
 // crates/sc-service/src/fleet/tests.rs, so the app no longer needs the sc-service crate.
 //! The fleet card builder: what this player shares, built from their own game state. The card's
-//! shape, its fields and the consent rules are in `fleet-proto`, shared with the relay.
+//! shape, its fields and the consent rules are in `fleet-card`, shared with the relay.
 //!
 //! What goes on a card is capped twice: by what the sender consents to send ([`SendConsent`],
 //! field by field) and by what viewers asked for (the subscription). The aUEC balance, keybinds
@@ -12,18 +12,18 @@ use std::collections::HashSet;
 
 use serde_json::Value;
 
-pub use fleet_proto::card::{
+pub use fleet_card::card::{
     CARD_SCHEMA, Card, Consent, FIELDS, FieldDef, FieldValue, Fields, Life, Sharing, card_fields,
     detail_fields, field_def,
 };
-pub use fleet_proto::consent::SendConsent;
-use fleet_proto::consent::sendable;
+pub use fleet_card::consent::SendConsent;
+use fleet_card::consent::sendable;
 
-use sc_core::js;
-use sc_core::state::values::DASH;
-use sc_core::state::{Freshness, StateModel, read_value, value_def};
+use fleet_game::js;
+use fleet_game::state::values::DASH;
+use fleet_game::state::{Freshness, StateModel, read_value, value_def};
 
-use fleet_proto::card::{Reading, Tone};
+use fleet_card::card::{Reading, Tone};
 
 /// How long a member shows RESPAWNED before going back to UP.
 pub const RESPAWNED_MS: i64 = 30_000;
@@ -321,7 +321,6 @@ pub fn build_card(
         sharing,
         state: sharing.character.then(|| life.life(now_ms)),
         fields: Fields(fields),
-        source: None,
     }
 }
 
@@ -387,7 +386,7 @@ mod tests {
 
     use serde_json::{Value, json};
 
-    use sc_core::state::StateModel;
+    use fleet_game::state::StateModel;
 
     use super::*;
 

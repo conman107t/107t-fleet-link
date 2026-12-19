@@ -4,11 +4,11 @@
 
 use std::sync::Arc;
 
-use sc_core::{ControlCore, ControlCoreOptions, ListenerGuard};
-use sc_game::{
+use fleet_game::{
     GameApi, GameClient, GameClientOptions, ReplayGame, ReplayOptions, Subscription,
     parse_recording,
 };
+use fleet_game::{ListenerGuard, TelemetryCore, TelemetryCoreOptions};
 
 use crate::app::{App, lock};
 use crate::site::{DEFAULT_SITE, Site};
@@ -85,8 +85,7 @@ pub async fn start(opts: &Options) -> Result<Started, String> {
                     address: opts
                         .game
                         .clone()
-                        .unwrap_or_else(|| sc_game::DEFAULT_ADDRESS.to_owned()),
-                    ..GameClientOptions::default()
+                        .unwrap_or_else(|| fleet_game::DEFAULT_ADDRESS.to_owned()),
                 })
                 .map_err(|e| e.to_string())?,
             );
@@ -115,9 +114,9 @@ pub async fn start(opts: &Options) -> Result<Started, String> {
             Arc::new(replay)
         }
     };
-    let core = Arc::new(ControlCore::new(ControlCoreOptions {
+    let core = Arc::new(TelemetryCore::new(TelemetryCoreOptions {
         game: Some(game),
-        ..ControlCoreOptions::default()
+        ..TelemetryCoreOptions::default()
     }));
     let app = App::new(
         site,

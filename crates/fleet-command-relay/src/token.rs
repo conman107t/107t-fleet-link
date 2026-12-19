@@ -94,7 +94,7 @@ impl Claims {
         }
         let name = self.name.trim();
         if name.is_empty()
-            || self.name.chars().count() > fleet_proto::card::MAX_HANDLE
+            || self.name.chars().count() > fleet_card::card::MAX_HANDLE
             || self.name.chars().any(char::is_control)
         {
             return Err(TokenError::BadClaim("name"));

@@ -38,9 +38,9 @@ design in [`docs/fleet-link/DESIGN.md`](docs/fleet-link/DESIGN.md).
 |---|---|
 | `crates/fleet-command-app` | The Windows app: window, tray, overlay, control page |
 | `crates/fleet-command-relay` | The relay that passes status cards between the session's players |
-| `crates/fleet-proto` | The card's fields and per-field consent (from Hardpoint) |
-| `crates/sc-game`, `crates/sc-core` | The game's telemetry connection and state model (from Hardpoint) |
-| `schema` | The game's telemetry schema, compiled into `sc-game` |
+| `crates/fleet-card` | The card's fields and per-field consent |
+| `crates/fleet-game` | The game side, read only: telemetry connection and state model |
+| `schema` | The game's telemetry schema, compiled into `fleet-game` |
 | `tools` | The identity check run before every push, and test tools (simulated players and telemetry) |
 | `docs/fleet-link` | The design |
 

@@ -705,13 +705,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "fleet-card"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "fleet-command-app"
 version = "0.1.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
  "embed-resource",
- "fleet-proto",
+ "fleet-card",
+ "fleet-game",
  "futures-util",
  "getrandom 0.3.4",
  "global-hotkey",
@@ -719,8 +729,6 @@ dependencies = [
  "png",
  "reqwest",
  "rfd",
- "sc-core",
- "sc-game",
  "serde",
  "serde_json",
  "sha2",
@@ -742,7 +750,7 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "ed25519-dalek",
- "fleet-proto",
+ "fleet-card",
  "futures-util",
  "reqwest",
  "serde",
@@ -755,16 +763,22 @@ dependencies = [
 ]
 
 [[package]]
-name = "fleet-proto"
-version = "0.4.2"
+name = "fleet-game"
+version = "0.1.0"
 dependencies = [
- "base64 0.22.1",
- "ed25519-dalek",
- "getrandom 0.3.4",
+ "futures-util",
+ "http",
+ "prost",
+ "prost-reflect",
+ "protox",
  "serde",
  "serde_json",
- "sha2",
  "thiserror 2.0.21",
+ "tokio",
+ "tokio-stream",
+ "tonic",
+ "tower",
+ "tracing",
 ]
 
 [[package]]
@@ -2779,36 +2793,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "93fc1dc3aaa9bfed95e02e6eadabb4baf7e3078b0bd1b4d7b6b0b68378900502"
 dependencies = [
  "winapi-util",
-]
-
-[[package]]
-name = "sc-core"
-version = "0.1.0"
-dependencies = [
- "futures-util",
- "sc-game",
- "serde",
- "serde_json",
- "tokio",
-]
-
-[[package]]
-name = "sc-game"
-version = "0.1.0"
-dependencies = [
- "futures-util",
- "http",
- "prost",
- "prost-reflect",
- "protox",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "tokio",
- "tokio-stream",
- "tonic",
- "tower",
- "tracing",
 ]
 
 [[package]]

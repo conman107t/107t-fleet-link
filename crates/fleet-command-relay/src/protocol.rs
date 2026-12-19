@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use fleet_proto::Card;
+use fleet_card::Card;
 use serde::{Deserialize, Serialize};
 
 use crate::store::Group;

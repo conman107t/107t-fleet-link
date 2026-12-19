@@ -13,8 +13,8 @@ use axum::middleware::{self, Next};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use fleet_proto::card::card_fields;
-use sc_game::LinkStatus;
+use fleet_card::card::card_fields;
+use fleet_game::LinkStatus;
 use serde::Deserialize;
 use serde_json::json;
 

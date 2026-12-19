@@ -8,7 +8,7 @@ checked against.
 
 It is the single source for every client:
 
-- [`sc-game`](../crates/sc-game/README.md) compiles it at build time.
+- [`fleet-game`](../crates/fleet-game/README.md) compiles it at build time.
 - `tools/sim-telemetry/validate.py` checks recordings against it.
 
 The service has three calls: `TelemetryStream` (a stream of frames), `ListTriggerableActions` and
