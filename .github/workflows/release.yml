@@ -3,7 +3,13 @@
 # (107T Fleet Link: changed from Hardpoint's workflow, which built hardpoint.exe and the Stream
 # Deck plugin; this one builds only Fleet Command and its relay.)
 # A pushed version tag (v*) makes a release; a manual run is a dry run that only uploads the
-# build as a workflow artifact. No secrets and no code signing.
+# build as a workflow artifact.
+#
+# Code signing (Azure Artifact Signing) runs in its own job, after the build and apart from it:
+# only that job may ask GitHub for a sign-in token (OIDC), and it runs no project code, so nothing
+# the build compiles can reach Azure. It runs in the "signing" environment, whose settings hold
+# the Azure ids (variables, not secrets: there is no password or key anywhere) and allow only
+# main and v* tags. Without those variables the files are left unsigned, as before.
 name: release
 
 on:
@@ -18,9 +24,6 @@ jobs:
     runs-on: windows-latest
     permissions:
       contents: read
-    outputs:
-      sha256_fleet: ${{ steps.sums.outputs.sha256_fleet }}
-      sha256_relay: ${{ steps.sums.outputs.sha256_relay }}
     defaults:
       run:
         shell: bash
@@ -61,6 +64,72 @@ jobs:
           cp target/x86_64-pc-windows-msvc/release/fleet-command.exe dist/
           cp target/x86_64-pc-windows-msvc/release/fleet-command-relay.exe dist/
 
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned
+          path: dist/
+          if-no-files-found: error
+          retention-days: 1
+
+  sign:
+    needs: build
+    runs-on: windows-latest
+    environment: signing
+    permissions:
+      id-token: write
+    outputs:
+      sha256_fleet: ${{ steps.sums.outputs.sha256_fleet }}
+      sha256_relay: ${{ steps.sums.outputs.sha256_relay }}
+      signed: ${{ steps.check.outputs.signed }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      SIGNING: ${{ vars.AZURE_CLIENT_ID != '' }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned
+          path: dist
+
+      - name: Sign in to Azure (OIDC, no secret)
+        if: env.SIGNING == 'true'
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          # The signing identity has a role on the certificate profile only, not on the
+          # subscription.
+          allow-no-subscriptions: true
+
+      - name: Sign fleet-command.exe and fleet-command-relay.exe
+        if: env.SIGNING == 'true'
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_CERT_PROFILE }}
+          files: |
+            ${{ github.workspace }}\dist\fleet-command.exe
+            ${{ github.workspace }}\dist\fleet-command-relay.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          description: 107T Fleet Command
+          description-url: https://github.com/${{ github.repository }}
+
+      - name: Check the signatures
+        id: check
+        shell: pwsh
+        run: |
+          $signed = "$env:SIGNING" -eq "true"
+          foreach ($f in "dist/fleet-command.exe", "dist/fleet-command-relay.exe") {
+            $sig = Get-AuthenticodeSignature $f
+            Write-Output "$f : $($sig.Status) $($sig.SignerCertificate.Subject)"
+            if ($signed -and $sig.Status -ne "Valid") { throw "$f is not validly signed" }
+          }
+          "signed=$($signed.ToString().ToLower())" >> $env:GITHUB_OUTPUT
+
       - name: Checksums
         id: sums
         working-directory: dist
@@ -85,7 +154,7 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    needs: sign
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -108,9 +177,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-          SHA256_FLEET: ${{ needs.build.outputs.sha256_fleet }}
-          SHA256_RELAY: ${{ needs.build.outputs.sha256_relay }}
+          SHA256_FLEET: ${{ needs.sign.outputs.sha256_fleet }}
+          SHA256_RELAY: ${{ needs.sign.outputs.sha256_relay }}
+          SIGNED: ${{ needs.sign.outputs.signed }}
         run: |
+          if [ "$SIGNED" = true ]; then
+            signing="Both files are code-signed (Azure Artifact Signing)."
+          else
+            signing="The exe is not code-signed yet, so Windows SmartScreen may warn on first run."
+          fi
           cat > notes.md <<NOTES
           107T Fleet Command ${TAG}, for 107T fleet sessions on 107tbot.org (Windows).
 
@@ -124,7 +199,7 @@ jobs:
           relay, for the server that hosts fleet sessions; members do not need it.
 
           Build provenance is attested for both files (gh attestation verify <file> --repo ${GITHUB_REPOSITORY}).
-          The exe is not code-signed yet, so Windows SmartScreen may warn on first run.
+          ${signing}
 
           Based on Hardpoint by Spy Incognito Games. Licensed under the Apache License, Version 2.0.
           NOTES

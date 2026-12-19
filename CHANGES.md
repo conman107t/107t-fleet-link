@@ -7,6 +7,12 @@ this fork, newest first, alongside the per-file notices.
 
 ## Unreleased
 
+- `.github/workflows/release.yml`: code signing with Azure Artifact Signing, in a separate `sign`
+  job after the build. Only that job may ask for a GitHub OIDC token, and it runs no project
+  code. It signs in to Azure without any secret, through the `signing` environment (allowed for
+  `main` and `v*` tags only), signs both exes with a Microsoft timestamp, and fails if either
+  signature is not valid. Checksums are taken after signing. Without the environment's
+  variables, the files are left unsigned as before.
 - Setup checklist at the top of the Status tab: game telemetry connected, logged in, joined a
   session, chose what to send; each step either ticked or saying what to do, and "All set" when
   all are done. A Rejoin button joins the last session again: `Settings.last_session` keeps
