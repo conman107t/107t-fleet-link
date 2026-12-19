@@ -101,6 +101,13 @@
   .mbar > span:first-child { width:28px; } .mbar > span:last-child { width:28px; text-align:right; }
   .mbar .track { flex:1; height:6px; background:#262a31; } .mbar .track > i { display:block; height:100%; }
   .life.mini { font-size:9px; padding:0 3px; }
+  /* The setup checklist at the top of the Status tab. */
+  ol.setup { list-style:none; margin:0; padding:0; display:grid; gap:6px; }
+  ol.setup li { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  ol.setup .mark { width:16px; text-align:center; font-weight:700; }
+  ol.setup li.done .mark { color:var(--ok); } ol.setup li.todo .mark { color:var(--muted); }
+  ol.setup .hint { color:var(--muted); font-size:12px; }
+  ol.setup button { padding:4px 10px; }
 </style>
 </head>
 <body>
@@ -114,6 +121,10 @@
 </nav>
 <main id="tab-status">
   <p class="note" id="tray-hint" hidden style="margin-top:0">Closing this window keeps 107T Fleet Command running in the tray (by the clock), still sending. To stop, right-click the tray icon and choose Quit.</p>
+  <section class="wide" id="setup-box">
+    <h2 id="setup-title">Getting set up</h2>
+    <ol class="setup" id="setup"></ol>
+  </section>
   <section>
     <h2>Game</h2>
     <div class="row"><span id="game-dot" class="dot"></span><span id="game-text">Checking…</span></div>
@@ -419,6 +430,56 @@ async function tick() {
   drawFields(s.fields);
   drawCard(s.card, s.fields);
   drawGameData(s.gameData, s.unknownFields);
+  drawSetup(s);
+}
+
+// The setup checklist: each step done or what to do next, from the same state as the rest of the
+// page. The Rejoin button joins the last session again (it may have ended; then the Session box
+// says so).
+let setupKey = "";
+function drawSetup(s) {
+  const game = s.game === "live" || s.game === "frozen";
+  const pass = s.passphrase; // null while a recording plays
+  let gameHint = "";
+  if (!game) {
+    if (pass && !pass.set) gameHint = "Paste the game's telemetry passphrase in the Game box below.";
+    else if (pass && pass.problem) gameHint = PASS_PROBLEMS[pass.problem] || "";
+    else gameHint = "Start Star Citizen with Game Telemetry set to Yes.";
+  }
+  const signedIn = !!s.account;
+  const live = s.link.state === "live";
+  const joining = s.link.state === "connecting";
+  const last = s.lastSession;
+  const sending = (s.fields || []).some((f) => f.on);
+  const steps = [
+    { done: game, text: "Game telemetry connected", hint: gameHint },
+    { done: signedIn, text: "Logged in with Discord", hint: signedIn ? "" : "Use Log in in the Discord box.",
+      button: signedIn || s.loggingIn ? null : ["Log in", () => $("login").click()] },
+    { done: live, text: live ? `Joined "${s.link.target.sessionName}"` : "Joined a session",
+      hint: live ? "" : joining ? "Connecting…" : !signedIn ? "Log in first." : last ? "" : "Choose one in the Session box.",
+      button: !live && !joining && signedIn && last
+        ? [`Rejoin "${last.sessionName}"`, () => api("/join", last).then(tick).catch(showError)] : null },
+    { done: sending, text: "Chose what to send", hint: sending ? "" : "Tick at least one item in What I send." },
+  ];
+  // Redrawn only when something changed, so a button is not replaced under the mouse.
+  const key = JSON.stringify(steps.map((st) => [st.done, st.text, st.hint, st.button && st.button[0]]));
+  if (key === setupKey) return;
+  setupKey = key;
+  const list = $("setup");
+  list.textContent = "";
+  for (const st of steps) {
+    const li = el("li", undefined, st.done ? "done" : "todo");
+    li.append(el("span", st.done ? "\u2713" : "\u25cb", "mark"), el("span", st.text));
+    if (st.hint) li.append(el("span", st.hint, "hint"));
+    if (st.button) {
+      const b = el("button", st.button[0], "primary");
+      b.addEventListener("click", st.button[1]);
+      li.append(b);
+    }
+    list.append(li);
+  }
+  const all = steps.every((st) => st.done);
+  $("setup-title").textContent = all ? "All set" : "Getting set up";
 }
 
 function showError(e) { const p = $("session-error"); p.textContent = e.message; p.hidden = false; setTimeout(() => { p.hidden = true; }, 6000); }

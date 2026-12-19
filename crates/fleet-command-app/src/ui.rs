@@ -150,6 +150,8 @@ async fn state(State(ui): State<Ui>) -> Response {
         "account": account.map(|a| json!({ "name": a.name, "expires": a.expires })),
         "loggingIn": crate::app::lock(&app.pending).is_some(),
         "link": *app.link.borrow(),
+        // For the setup checklist's Rejoin button.
+        "lastSession": settings.last_session,
         "fields": fields,
         "card": app.card(&name),
         // The 5.0 extras, for the Game data panel: this screen only, never sent anywhere.

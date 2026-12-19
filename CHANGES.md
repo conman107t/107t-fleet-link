@@ -7,6 +7,11 @@ this fork, newest first, alongside the per-file notices.
 
 ## Unreleased
 
+- Setup checklist at the top of the Status tab: game telemetry connected, logged in, joined a
+  session, chose what to send; each step either ticked or saying what to do, and "All set" when
+  all are done. A Rejoin button joins the last session again: `Settings.last_session` keeps
+  the server's and session's ids and names (nothing else) in `settings.json`, and `/state`
+  returns it as `lastSession`.
 - Frozen-stream check (`crates/sc-game/src/link.rs`): when the game keeps sending frames but its
   frame number (`header.sequence`) has not moved for 3 seconds, those frames are not used, the
   link reports a new `LinkStatus::Frozen`, and the stream is reopened by the existing silence

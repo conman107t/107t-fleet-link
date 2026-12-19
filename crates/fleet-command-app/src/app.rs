@@ -14,7 +14,7 @@ use sc_core::state::Freshness;
 use sc_core::state::StateModel;
 use sc_core::state::values::DASH;
 use sc_game::GameClient;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tokio::sync::watch;
 
 use crate::board::Board;
@@ -24,7 +24,7 @@ use crate::site::{Account, Site};
 use crate::vault::Vault;
 
 /// The session the player joined.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Target {
     pub guild: String,
@@ -178,6 +178,18 @@ impl App {
         }
     }
 
+    /// Keeps the session for the Rejoin button on the setup checklist.
+    fn remember_session(&self, target: &Target) {
+        let mut s = lock(&self.settings);
+        if s.last_session.as_ref() == Some(target) {
+            return;
+        }
+        s.last_session = Some(target.clone());
+        if let Err(e) = settings::save(&self.settings_path, &s) {
+            tracing::warn!("could not save settings: {e}");
+        }
+    }
+
     /// Changes the overlay's settings (the window follows them within a second).
     pub fn set_overlay(&self, overlay: Overlay) {
         let mut s = lock(&self.settings);
@@ -259,6 +271,7 @@ impl App {
     /// Starts sending to a session, replacing any session joined before.
     pub fn join(self: &Arc<Self>, target: Target) {
         self.leave_with(None);
+        self.remember_session(&target);
         let (stop_tx, stop_rx) = watch::channel(false);
         *lock(&self.sender) = Some(stop_tx);
         let _ = self.link.send_replace(LinkView::Connecting {

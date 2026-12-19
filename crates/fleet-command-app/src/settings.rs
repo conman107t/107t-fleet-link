@@ -17,6 +17,10 @@ pub struct Settings {
     /// The overlay over the game.
     #[serde(default)]
     pub overlay: Overlay,
+    /// The last session joined, for the Rejoin button: the server's and session's ids and
+    /// names, nothing else.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_session: Option<crate::app::Target>,
 }
 
 /// Where the overlay sits on the screen.
@@ -139,6 +143,7 @@ impl Default for Settings {
                 detail: false,
             }),
             overlay: Overlay::default(),
+            last_session: None,
         }
     }
 }
@@ -252,8 +257,29 @@ mod tests {
         let path = dir.join("settings.json");
         let mut s = Settings::default();
         s.set_fields(["ship.name"]);
+        s.last_session = Some(crate::app::Target {
+            guild: "1".into(),
+            guild_name: "107T".into(),
+            session: "abc".into(),
+            session_name: "Mining run".into(),
+        });
         save(&path, &s).unwrap();
         assert_eq!(load(&path), s);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn settings_saved_before_the_rejoin_button_still_load() {
+        let mut old = serde_json::to_value(Settings::default()).unwrap();
+        old.as_object_mut().unwrap().remove("last_session");
+        let s: Settings = serde_json::from_value(old).unwrap();
+        assert_eq!(s, Settings::default());
+        // Nothing to rejoin is not written at all.
+        assert!(
+            serde_json::to_value(&s)
+                .unwrap()
+                .get("last_session")
+                .is_none()
+        );
     }
 }
