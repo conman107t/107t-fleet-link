@@ -7,6 +7,10 @@ this fork, newest first, alongside the per-file notices.
 
 ## Unreleased
 
+- `crates/fleet-command-app`: the login stays alive while used. Each relay token from the
+  website now carries `linkExpires` (12 hours from now, at most 7 days from login), which the app
+  keeps (`App::extend_account`, saved in the vault). Before, a login ended 12 hours after it
+  began, even mid-session. Needs the website change of the same day.
 - `crates/fleet-command-app/ui/overlay.html`: overlay tiles change with what each person is
   doing. In a ship (when they share ship status): the ship's name, a hull bar coloured by hull
   and a blue shields bar. On foot: "On foot" and their health bar. DOWNED shows their health.

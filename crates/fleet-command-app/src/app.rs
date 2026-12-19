@@ -141,6 +141,19 @@ impl App {
         account.clone()
     }
 
+    /// The website kept the login alive until `expires`: remember that, here and in the vault.
+    /// Only ever later, and only for the login that asked (not one replaced meanwhile).
+    pub fn extend_account(&self, credential: &str, expires: i64) {
+        let mut account = lock(&self.account);
+        if let Some(a) = account.as_mut()
+            && a.credential == credential
+            && expires > a.expires
+        {
+            a.expires = expires;
+            self.vault.save(a);
+        }
+    }
+
     pub fn set_account(&self, account: Account) {
         self.vault.save(&account);
         *lock(&self.account) = Some(account);

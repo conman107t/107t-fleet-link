@@ -23,7 +23,7 @@ board, in the app or on [107tbot.org](https://www.107tbot.org).
 ## Safety and privacy
 
 - Only the items you tick ever leave your computer; nothing is sent until you join a session.
-- No Discord password or token is stored. The app holds a 12-hour login that you, or "Sign out
+- No Discord password or token is stored. The app holds a login that lasts 12 hours from its last use (at most 7 days) that you, or "Sign out
   everywhere" on the website, can revoke, and your Discord roles are re-checked every few minutes.
 - Status cards are never stored: they exist only while you are connected.
 - The overlay is a separate window; nothing touches the game itself.

@@ -107,6 +107,9 @@ async fn once(app: &Arc<App>, target: &Target, stop: &mut watch::Receiver<bool>)
         Ok(t) => t,
         Err(e) => return site_end(e),
     };
+    if let Some(until) = token.link_expires {
+        app.extend_account(&account.credential, until);
+    }
     if !check_relay_url(&token.relay_url) {
         return End::Final("the website gave an unsafe relay address".into());
     }
@@ -180,6 +183,9 @@ async fn once(app: &Arc<App>, target: &Target, stop: &mut watch::Receiver<bool>)
                 let Some(account) = app.account() else { return End::SignInAgain };
                 match app.site.token(&account, &target.guild, &target.session).await {
                     Ok(next) => {
+                        if let Some(until) = next.link_expires {
+                            app.extend_account(&account.credential, until);
+                        }
                         let msg = json!({ "type": "renew", "token": next.token }).to_string();
                         if ws.send(Message::text(msg)).await.is_err() {
                             return live_end("the relay closed the connection".into());

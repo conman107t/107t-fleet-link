@@ -186,8 +186,9 @@ including fleet composition. Each rule below becomes a test.
 **App login:** the app opens the browser at `107tbot.org/fleet/app-login`, where the player logs
 in with Discord as usual. The site checks their roles and sends a one-time code back to the app on
 `127.0.0.1` (the app listens only for that moment), which the app swaps for its first relay token
-and a renewal credential. The renewal credential lasts 12 hours, is stored in Windows' protected
-storage, and can be revoked from the website ("sign out everywhere").
+and a renewal credential. The renewal credential lasts 12 hours from its last use for a relay token
+(so a long session never logs out midway), never more than 7 days from login, is stored in
+Windows' protected storage, and can be revoked from the website ("sign out everywhere").
 
 ## 9. Hosting the relay
 

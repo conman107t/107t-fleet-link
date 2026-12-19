@@ -25,7 +25,7 @@ Elsewhere the control page opens in the browser (for development). The release w
 |---|---|
 | `login` | The login handshake: state, verifier and challenge (like OAuth PKCE) |
 | `site` | Calls to 107tbot.org: code exchange, servers, sessions, relay tokens, logout |
-| `vault` | Keeps the 12-hour login in Windows Credential Manager (memory only elsewhere) |
+| `vault` | Keeps the login (12 hours from last use, at most 7 days) in Windows Credential Manager (memory only elsewhere) |
 | `settings` | What the player sends, in `%APPDATA%\107T Fleet Command\settings.json` |
 | `app` | Shared state, and building the player's card |
 | `sender` | The relay connection: a card each second, token renewal, reconnecting |
@@ -38,7 +38,7 @@ Elsewhere the control page opens in the browser (for development). The release w
 
 ## Safety
 
-- **No Discord secrets.** The app logs in through the website and holds only a 12-hour credential
+- **No Discord secrets.** The app logs in through the website and holds only a credential that lasts 12 hours from its last use, at most 7 days,
   that the player (or "Sign out everywhere" on the website) can revoke. The website re-checks the
   player's Discord roles every time the app asks for a relay token (every 5 minutes).
 - **The login code is useless to anyone else.** Swapping it needs a secret verifier that never

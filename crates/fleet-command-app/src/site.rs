@@ -55,6 +55,10 @@ pub struct RelayToken {
     pub token: String,
     pub expires: i64,
     pub relay_url: String,
+    /// Until when the login now lasts: each token keeps it alive (12 hours from now, at most 7
+    /// days from login). Absent from older websites.
+    #[serde(default)]
+    pub link_expires: Option<i64>,
 }
 
 #[derive(Clone)]
@@ -253,6 +257,20 @@ impl Site {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_relay_token_may_say_how_long_the_login_now_lasts() {
+        let t: RelayToken = serde_json::from_value(json!({
+            "token": "t", "expires": 10, "relayUrl": "wss://r", "linkExpires": 99
+        }))
+        .unwrap();
+        assert_eq!(t.link_expires, Some(99));
+        // An older website leaves it out.
+        let t: RelayToken =
+            serde_json::from_value(json!({ "token": "t", "expires": 10, "relayUrl": "wss://r" }))
+                .unwrap();
+        assert_eq!(t.link_expires, None);
+    }
 
     #[test]
     fn only_https_or_this_computer() {
