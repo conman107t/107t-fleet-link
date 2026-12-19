@@ -20,7 +20,26 @@ async fn main() {
         .nth(1)
         .unwrap_or_else(|| "red-fox-moon".to_owned())
         .leak();
-    let frame = json!({ "actor": { "vitals": { "health": { "current": 80, "max": 100 } } } });
+    // With the 5.0 sections, so the app's Game data panel has something to show.
+    let frame = json!({
+        "game": {
+            "state": "GAME_STATE_IN_GAME",
+            "game_mode": "PU",
+            "debug": { "fps": 58.0, "network": { "ping_ms": 41.0, "packet_loss_percent": 0.2 },
+                       "server": { "fps": 27.0 }, "shard_name": "FAKE-SHARD-001" }
+        },
+        "actor": {
+            "vitals": { "health": { "current": 80, "max": 100 }, "hunger": { "current": 64, "max": 100 },
+                        "thirst": { "current": 71, "max": 100 }, "heart_rate": 78.0, "gravity": 1.0 },
+            "state": { "operator_mode": "ACTOR_OPERATOR_MODE_QUANTUM_NAVIGATION" },
+            "environment": { "external_temperature": 21.5, "breathable_atmosphere": true }
+        },
+        "vehicle": { "state": { "name": "Drake Cutlass Black", "quantum_travel": {
+            "state": "QUANTUM_TRAVEL_STATE_TRAVELING", "spool_ratio": 1.0,
+            "destination": { "id": "hurston", "display_name": "Hurston" },
+            "eta_seconds": 42.0, "remaining_distance_m": 1250000.0
+        } } }
+    });
     let server = start_fake_server(FakeServerOptions {
         // Twenty frames a second for about ten minutes per stream.
         frames: vec![frame; 12_000],

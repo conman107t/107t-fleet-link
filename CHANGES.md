@@ -7,6 +7,14 @@ this fork, newest first, alongside the per-file notices.
 
 ## Unreleased
 
+- `schema/sc_game_telemetry_v1.proto`: Star Citizen 5.0 sections from the community schema for
+  5.0.202.35026 PTU: frame header, `game` (state, menu, mode, debug with shard name, ping and
+  FPS), `actor.state.operator_mode` and `vehicle.state.quantum_travel`. The player's name,
+  location, tracked contract and CrimeStat are left out on purpose (reserved), so they are never
+  decoded. Tests in `crates/sc-game/tests/schema.rs`; the fake game sends the new sections.
+- `crates/fleet-command-app`: a "Game data" panel on the Status tab (`src/game_data.rs`) shows
+  those 5.0 fields plus hunger, thirst, temperatures and the like. On this screen only: none of
+  it is on the card or sent anywhere.
 - `crates/fleet-command-app`: the login stays alive while used. Each relay token from the
   website now carries `linkExpires` (12 hours from now, at most 7 days from login), which the app
   keeps (`App::extend_account`, saved in the vault). Before, a login ended 12 hours after it

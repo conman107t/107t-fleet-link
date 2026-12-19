@@ -158,3 +158,65 @@ fn an_explicit_zero_on_the_wire_for_a_field_without_presence_is_absent() {
     // VehicleShields.level (field 1, fixed32) = 0.
     assert_eq!(decode("VehicleShields", &[0x0d, 0, 0, 0, 0]), json!({}));
 }
+
+#[test]
+fn star_citizen_5_0_sections_decode() {
+    let frame = json!({
+        "header": { "sequence": "42", "game_time_unix_ms": "1797600000000" },
+        "game": {
+            "state": "GAME_STATE_IN_GAME",
+            "menu_open": true,
+            "game_mode": "PU",
+            "debug": {
+                "fps": 60.0,
+                "network": { "ping_ms": 35.0 },
+                "server": { "fps": 30.0 },
+                "shard_name": "USE1B-042"
+            }
+        },
+        "actor": { "state": { "operator_mode": "ACTOR_OPERATOR_MODE_MINING" } },
+        "vehicle": { "state": { "quantum_travel": {
+            "state": "QUANTUM_TRAVEL_STATE_TRAVELING",
+            "destination": { "id": "hurston", "display_name": "Hurston" },
+            "eta_seconds": 42.0
+        } } }
+    });
+    let message = schema::from_json(schema::message("TelemetryStreamResponse"), &frame).unwrap();
+    let back = schema::to_json(&message);
+    assert_eq!(back["game"]["debug"]["shard_name"], "USE1B-042");
+    assert_eq!(back["game"]["state"], "GAME_STATE_IN_GAME");
+    assert_eq!(
+        back["actor"]["state"]["operator_mode"],
+        "ACTOR_OPERATOR_MODE_MINING"
+    );
+    assert_eq!(
+        back["vehicle"]["state"]["quantum_travel"]["destination"]["display_name"],
+        "Hurston"
+    );
+}
+
+#[test]
+fn the_players_name_location_contract_and_crimestat_are_never_decoded() {
+    // actor.state on the wire: operator_mode = MINING (5), then player_name (9) = "Name",
+    // crime_stat (8) = 3 and location (6) = { hierarchy: [{ id: "x" }] }.
+    let state: Vec<u8> = [
+        vec![0x28, 7],
+        vec![0x4A, 4],
+        b"Name".to_vec(),
+        vec![0x40, 3],
+        vec![0x32, 5, 0x0A, 3, 0x0A, 1, b'x'],
+    ]
+    .concat();
+    let actor = [vec![0x12, state.len() as u8], state].concat();
+    let response = [vec![0x32, actor.len() as u8], actor].concat();
+    let message = prost_reflect::DynamicMessage::decode(
+        schema::message("TelemetryStreamResponse"),
+        response.as_slice(),
+    )
+    .unwrap();
+    let frame = schema::to_json(&message);
+    assert_eq!(
+        frame,
+        json!({ "actor": { "state": { "operator_mode": "ACTOR_OPERATOR_MODE_MINING" } } })
+    );
+}

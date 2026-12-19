@@ -2,7 +2,9 @@
 //
 // CIG does not publish this schema. Message and field names and numbers here are the interface
 // facts needed to talk to the game, written for this project from the schema the community
-// published for 5.0.202.205 PTU (build 13238477): github.com/Sokren/sc-telemetry-streamdeck.
+// published for 5.0.202.35026 PTU (build 13273298): github.com/Sokren/sc-telemetry-streamdeck.
+// Left out on purpose, so they are never decoded: the player's name, location, tracked
+// contract and CrimeStat (actor.state fields 6 to 9).
 // Fields the game sends that are missing here are ignored when decoding, so a newer game build
 // does not break the client; re-check against each new build.
 
@@ -44,6 +46,36 @@ enum ActorCrewRole {
   ACTOR_CREW_ROLE_PILOT = 1;
   ACTOR_CREW_ROLE_GUNNER = 2;
   ACTOR_CREW_ROLE_CREW = 3;
+}
+
+enum ActorOperatorMode {
+  ACTOR_OPERATOR_MODE_UNSPECIFIED = 0;
+  ACTOR_OPERATOR_MODE_INACTIVE = 1;
+  ACTOR_OPERATOR_MODE_FLIGHT = 2;
+  ACTOR_OPERATOR_MODE_COMBAT = 3;
+  ACTOR_OPERATOR_MODE_TURRET = 4;
+  ACTOR_OPERATOR_MODE_MISSILE = 5;
+  ACTOR_OPERATOR_MODE_SCANNING = 6;
+  ACTOR_OPERATOR_MODE_MINING = 7;
+  ACTOR_OPERATOR_MODE_QUANTUM_NAVIGATION = 8;
+  ACTOR_OPERATOR_MODE_REFUEL = 9;
+  ACTOR_OPERATOR_MODE_SALVAGE = 11;
+}
+
+enum QuantumTravelState {
+  QUANTUM_TRAVEL_STATE_UNSPECIFIED = 0;
+  QUANTUM_TRAVEL_STATE_OFF = 1;
+  QUANTUM_TRAVEL_STATE_IDLE = 2;
+  QUANTUM_TRAVEL_STATE_ALIGNING = 3;
+  QUANTUM_TRAVEL_STATE_TRAVELING = 4;
+  QUANTUM_TRAVEL_STATE_COOLDOWN = 5;
+}
+
+enum GameState {
+  GAME_STATE_UNSPECIFIED = 0;
+  GAME_STATE_FRONT_END = 1;
+  GAME_STATE_LOADING = 2;
+  GAME_STATE_IN_GAME = 3;
 }
 
 message Availability {
@@ -183,6 +215,21 @@ message VehicleState {
   optional VehicleShields shields = 10;
   float health = 11;
   optional VehicleMasterModeState master_mode = 12;
+  optional VehicleQuantumTravel quantum_travel = 13;
+}
+
+message LocationName {
+  string id = 1;
+  string display_name = 2;
+}
+
+message VehicleQuantumTravel {
+  QuantumTravelState state = 1;
+  float spool_ratio = 2;
+  float calibration_ratio = 3;
+  optional LocationName destination = 4;
+  optional float eta_seconds = 5;
+  optional double remaining_distance_m = 6;
 }
 
 message VehicleFrame {
@@ -286,6 +333,8 @@ message ActorState {
   ActorCrewRole crew_role = 2;
   string seat_name = 3;
   int64 uec_balance = 4;
+  optional ActorOperatorMode operator_mode = 5;
+  reserved 6 to 9;
 }
 
 message ActorFrame {
@@ -309,16 +358,64 @@ enum TriggerGameActionStatus {
   TRIGGER_GAME_ACTION_STATUS_FILTERED = 7;
 }
 
+message FrameHeader {
+  uint64 sequence = 1;
+  int64 game_time_unix_ms = 2;
+}
+
+message VideoMemory {
+  uint32 used_mb = 1;
+  uint32 budget_mb = 2;
+}
+
+message NetworkStats {
+  float ping_ms = 1;
+  float packet_loss_percent = 2;
+  uint32 bits_per_second_in = 3;
+  uint32 bits_per_second_out = 4;
+}
+
+message ServerPerformance {
+  float fps = 1;
+  float min_frame_time_ms = 2;
+  float max_frame_time_ms = 3;
+  uint32 hitch_count = 4;
+}
+
+message GameDebugInfo {
+  float fps = 1;
+  float frame_time_ms = 2;
+  float main_thread_ms = 3;
+  float render_thread_ms = 4;
+  optional float gpu_ms = 5;
+  optional VideoMemory vram = 6;
+  optional NetworkStats network = 7;
+  optional ServerPerformance server = 8;
+  int64 universe_time_unix_ms = 9;
+  optional string shard_id = 10;
+  optional string shard_name = 11;
+}
+
+message GameFrame {
+  reserved 4;
+  GameState state = 1;
+  bool menu_open = 2;
+  string game_mode = 3;
+  optional GameDebugInfo debug = 5;
+}
+
 message TelemetryStreamRequest {}
 
 message TelemetryStreamResponse {
-  reserved 1, 2;
+  reserved 2;
+  FrameHeader header = 1;
   VehicleFrame vehicle = 3;
   WeaponsFrame weapons = 4;
   EventsFrame events = 5;
   ActorFrame actor = 6;
   ForceFeedbackFrame force_feedback = 7;
   TurretFrame turret = 8;
+  GameFrame game = 9;
 }
 
 message TriggerGameActionRequest {

@@ -129,6 +129,14 @@ async fn state(State(ui): State<Ui>) -> Response {
         LinkStatus::Idle => "idle",
     };
     let name = account.as_ref().map(|a| a.name.clone()).unwrap_or_default();
+    let game_data = {
+        let state = app
+            .core
+            .state()
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        crate::game_data::groups(&state)
+    };
     Json(json!({
         "version": crate::version_text(),
         "site": app.site.base(),
@@ -143,6 +151,8 @@ async fn state(State(ui): State<Ui>) -> Response {
         "link": *app.link.borrow(),
         "fields": fields,
         "card": app.card(&name),
+        // The 5.0 extras, for the Game data panel: this screen only, never sent anywhere.
+        "gameData": game_data,
     }))
     .into_response()
 }

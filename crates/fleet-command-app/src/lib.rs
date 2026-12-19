@@ -9,6 +9,7 @@
 pub mod app;
 pub mod board;
 pub mod card;
+pub mod game_data;
 pub mod instance;
 pub mod login;
 pub mod sender;

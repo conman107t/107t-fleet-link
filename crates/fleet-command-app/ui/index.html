@@ -34,6 +34,8 @@
   .fields { display:grid; grid-template-columns:1fr 1fr; gap:4px 18px; }
   .fields h3 { grid-column:1 / -1; margin:10px 0 2px; font:600 10px ui-monospace, Consolas, monospace; letter-spacing:.2em; color:var(--muted); text-transform:uppercase; }
   label { display:flex; gap:8px; align-items:center; cursor:pointer; }
+  .game-data { display:grid; grid-template-columns:repeat(auto-fill, minmax(210px, 1fr)); gap:4px 22px; }
+  .game-data h3 { margin:6px 0 4px; font:600 10px ui-monospace, Consolas, monospace; letter-spacing:.2em; color:var(--muted); text-transform:uppercase; }
   table { width:100%; border-collapse:collapse; font:12px ui-monospace, Consolas, monospace; }
   td { padding:3px 0; border-top:1px solid #262a31; }
   td:last-child { text-align:right; }
@@ -186,6 +188,12 @@
     <table id="card"></table>
     <p class="note" id="card-note"></p>
   </section>
+
+  <section class="wide">
+    <h2>Game data</h2>
+    <div class="game-data" id="game-data"></div>
+    <p class="note">New in Star Citizen 5.0, shown here so you can see what the game sends. It stays on this computer: none of it is on your card or sent to anyone. — means the game is not sending it right now.</p>
+  </section>
 </main>
 <main id="tab-fleet" hidden>
   <section class="wide" id="fleet-empty">
@@ -315,6 +323,23 @@ function drawCard(card, fields) {
     ? "Nothing chosen to send." : "— means the game is not sending that right now.";
 }
 
+function drawGameData(groups) {
+  const box = $("game-data");
+  box.textContent = "";
+  for (const g of groups || []) {
+    const div = el("div");
+    div.append(el("h3", g.title));
+    const table = el("table");
+    for (const row of g.rows) {
+      const tr = el("tr");
+      tr.append(el("td", row.label), el("td", row.text ?? "\u2014", row.text == null ? "off" : ""));
+      table.append(tr);
+    }
+    div.append(table);
+    box.append(div);
+  }
+}
+
 function drawLink(link) {
   const joined = link.state !== "off";
   $("joined").hidden = !joined;
@@ -389,6 +414,7 @@ async function tick() {
   drawLink(s.link);
   drawFields(s.fields);
   drawCard(s.card, s.fields);
+  drawGameData(s.gameData);
 }
 
 function showError(e) { const p = $("session-error"); p.textContent = e.message; p.hidden = false; setTimeout(() => { p.hidden = true; }, 6000); }
