@@ -284,7 +284,7 @@ fn value_of(state: &StateModel, id: &str) -> FieldValue {
         "ship.aboard" => aboard(state),
         "ship.crew_role" => text_of(state, "actor.crew_role"),
         "ship.seat" => text_of(state, "actor.seat"),
-        "char.health" => fraction_of(state, "actor.health"),
+        "char.health" => health(state),
         "char.oxygen" => fraction_of(state, "actor.oxygen"),
         "char.activity" => activity(state),
         "detail.shield_faces" => list(shield_faces(state)),
@@ -295,7 +295,58 @@ fn value_of(state: &StateModel, id: &str) -> FieldValue {
     }
 }
 
+/// Full health for an uninjured player. The game reports an injury only by lowering the gauge's
+/// max below this (seen live 2026-12-19: 89.9 / 95.2 while the game's own HUD read 89%).
+const FULL_HEALTH: f64 = 100.0;
+
+/// The label of the row the health field carries while injured; the overlay, the Fleet tab and
+/// the website look for it.
+pub const INJURED: &str = "INJURED";
+
+/// Health out of full health and rounded down, as the game's HUD shows it, not out of the max an
+/// injury has lowered. While injured, the text says so and one [`INJURED`] row has the cap.
+fn health(state: &StateModel) -> FieldValue {
+    let shown = fraction_of(state, "actor.health");
+    let part = |name: &str| {
+        state
+            .read(&format!("actor.vitals.health.{name}"), None)
+            .value
+            .and_then(Value::as_f64)
+            .filter(|n| n.is_finite())
+    };
+    // No fraction: not sent, or not recently. The game leaves out a current of zero.
+    let (Some(_), Some(max)) = (shown.fraction, part("max")) else {
+        return shown;
+    };
+    let current = part("current").unwrap_or(0.0);
+    let percent = |n: f64| (n / max.max(FULL_HEALTH) * 100.0).clamp(0.0, 100.0);
+    let mut now = percent(current).floor();
+    if current > 0.0 {
+        now = now.max(1.0);
+    }
+    let cap = percent(max).floor();
+    let injured = cap < 100.0;
+    FieldValue {
+        text: if injured {
+            format!("{now}%, injured (max {cap}%)")
+        } else {
+            format!("{now}%")
+        },
+        tone: tone_of_text("x", Some(now / 100.0), None),
+        fraction: Some(now / 100.0),
+        items: injured.then(|| {
+            vec![Reading {
+                label: INJURED.to_owned(),
+                text: format!("max {cap}%"),
+                tone: Tone::Warn,
+                fraction: Some(cap / 100.0),
+            }]
+        }),
+    }
+}
+
 /// The health gauge as a 0..1 fraction while the actor section is fresh, for [`LifeTracker`].
+/// Out of the current max, so a revived player with a low injury cap still counts as up.
 pub fn health_fraction(state: &StateModel) -> Option<f64> {
     read_value(state, "actor.health")
         .filter(|v| v.freshness == Freshness::Fresh)
@@ -436,6 +487,35 @@ mod tests {
 
     fn all_fields() -> HashSet<&'static str> {
         FIELDS.iter().map(|f| f.id).collect()
+    }
+
+    #[test]
+    fn health_is_out_of_full_health_and_an_injury_shows() {
+        let of = |gauge: Value| {
+            value_of(
+                &state_of(&json!({ "actor": { "vitals": { "health": gauge } } })),
+                "char.health",
+            )
+        };
+        // As seen live: the game's HUD read 89%.
+        let hurt = of(json!({ "current": 89.9, "max": 95.2 }));
+        assert_eq!(hurt.text, "89%, injured (max 95%)");
+        assert_eq!(hurt.fraction, Some(0.89));
+        let rows = hurt.items.unwrap();
+        assert_eq!((rows.len(), rows[0].label.as_str()), (1, INJURED));
+        assert_eq!(rows[0].text, "max 95%");
+        // At the cap: not 100%.
+        assert_eq!(
+            of(json!({ "current": 95.2, "max": 95.2 })).fraction,
+            Some(0.95)
+        );
+        // Plain damage is not an injury.
+        let damaged = of(json!({ "current": 60, "max": 100 }));
+        assert_eq!((damaged.text.as_str(), damaged.items), ("60%", None));
+        // Barely alive is not 0%; a left-out current is.
+        assert_eq!(of(json!({ "current": 0.4, "max": 100 })).text, "1%");
+        assert_eq!(of(json!({ "max": 100 })).text, "0%");
+        assert_eq!(of(json!({})).text, DASH);
     }
 
     #[test]

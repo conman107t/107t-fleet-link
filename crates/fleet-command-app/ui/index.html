@@ -95,6 +95,7 @@
   .mcard .promote { padding:0 4px; border:0; color:var(--muted); font-size:12px; letter-spacing:0; }
   .mcard .promote:hover { color:var(--primary); }
   .mcard .small { font:10px ui-monospace, Consolas, monospace; color:var(--muted); margin:4px 0 0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .mcard .small.warn { color:var(--warn); } .mcard .small.bad { color:var(--bad); }
   .mcard .ship { margin:4px 0 0; font-size:11px; color:var(--info); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .mcard .bars { margin-top:6px; display:grid; gap:2px; }
   .mbar { display:flex; align-items:center; gap:6px; font:9px ui-monospace, Consolas, monospace; color:var(--muted); }
@@ -662,6 +663,9 @@ function memberCard(m, b) {
     row.append(el("span", label), track, val); bars.append(row);
   }
   if (bars.childElementCount) div.append(bars);
+  const hp = card.fields && card.fields["char.health"];
+  const injury = card.state !== "DEAD" && hp && Array.isArray(hp.items) && hp.items.find((r) => r && r.label === "INJURED");
+  if (injury) div.append(el("p", "INJURED · " + injury.text, "small warn"));
   const cautions = card.fields && card.fields["ship.cautions"];
   if (cautions && cautions.text !== "NONE" && fieldText(card, "ship.cautions")) div.append(el("p", "⚠ " + cautions.text, "small " + cautions.tone));
   return div;

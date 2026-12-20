@@ -7,6 +7,10 @@ this fork, newest first, alongside the per-file notices.
 
 ## Unreleased
 
+- Health is now out of full health (100), as the game's own HUD shows it. It was out of the
+  gauge's max, which the game lowers while the player is injured, so the card read too high. While
+  max is below 100 the health field says "injured (max N%)", and the overlay and Fleet tab show
+  INJURED. It goes with the Health item: not sharing Health shares none of it.
 - Game data panel: a "Health (current / max)" row with the two numbers the game sends for
   health, to see how an injury caps it (a lower max, or current held below max). Shown on the
   player's own screen only, like the rest of the panel; nothing new goes on the card.

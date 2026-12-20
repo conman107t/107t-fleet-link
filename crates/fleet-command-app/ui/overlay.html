@@ -27,6 +27,7 @@
   .bar > i { display:block; height:100%; background:var(--c, #5bc0c9); }
   .bar.shields { height:calc(3px * var(--s)); margin-top:calc(2px * var(--s)); }
   .bar.shields > i { background:#60a5fa; }
+  .tile .state.injured { color:#fbbf24; text-shadow:0 1px 2px #000; }
   .tile.DOWNED { --c:#f87171; background:rgba(127,29,29,.85); animation:flash 1s steps(2, start) infinite; }
   .tile.DEAD { --c:#6b6b6b; background:rgba(40,40,40,.9); color:#cfcfcf; }
   .tile.off { opacity:.45; }
@@ -59,6 +60,11 @@ function field(card, id) { return card && card.fields && card.fields[id]; }
 function fraction(card, id) {
   const f = field(card, id);
   return f && typeof f.fraction === "number" ? Math.max(0, Math.min(1, f.fraction)) : null;
+}
+/** Injured: the health field carries an INJURED row (only sent when Health is shared). */
+function injured(card) {
+  const f = field(card, "char.health");
+  return !!f && Array.isArray(f.items) && f.items.some((r) => r && r.label === "INJURED");
 }
 /** What the tile shows: in a ship (hull, shields, ship name) or on foot (health). */
 function view(card) {
@@ -113,6 +119,7 @@ function draw(b, settings) {
       top.append(el("span", m.name, "name"));
       if (!m.connected) top.append(el("span", "OFFLINE", "state"));
       else if (life === "DOWNED" || life === "DEAD") top.append(el("span", life, "state"));
+      else if (injured(card)) top.append(el("span", "INJURED", "state injured"));
       tile.append(top);
       if (life !== "DEAD" && card) {
         const v = view(card);
