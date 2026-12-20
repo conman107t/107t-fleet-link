@@ -76,6 +76,18 @@ fn gauge(state: &StateModel, path: &str, unit: &str) -> Option<String> {
     }
 }
 
+/// A gauge as the game sends it, current and max (e.g. "95 / 100"), so a lowered maximum shows.
+fn gauge_raw(state: &StateModel, path: &str) -> Option<String> {
+    get(state, path)?;
+    let current = number(state, &format!("{path}.current")).unwrap_or(0.0);
+    let max = number(state, &format!("{path}.max")).unwrap_or(0.0);
+    let show = |n: f64| {
+        let text = format!("{n:.1}");
+        text.strip_suffix(".0").map_or(text.clone(), str::to_owned)
+    };
+    (current.is_finite() && max.is_finite()).then(|| format!("{} / {}", show(current), show(max)))
+}
+
 fn row(label: &'static str, text: Option<String>) -> Row {
     Row { label, text }
 }
@@ -176,6 +188,11 @@ pub fn groups(state: &StateModel) -> Vec<Group> {
         Group {
             title: "Body",
             rows: vec![
+                // 107T: to see how injuries cap health (lower max, or current held below it).
+                row(
+                    "Health (current / max)",
+                    gauge_raw(state, "actor.vitals.health"),
+                ),
                 row("Hunger", gauge(state, "actor.vitals.hunger", "")),
                 row("Thirst", gauge(state, "actor.vitals.thirst", "")),
                 row(
@@ -261,7 +278,8 @@ mod tests {
                       "debug": { "shard_name": "USE1B-042", "network": { "ping_ms": 35.4 } } },
             "actor": {
                 "state": { "operator_mode": "ACTOR_OPERATOR_MODE_QUANTUM_NAVIGATION" },
-                "vitals": { "hunger": { "current": 40, "max": 100 }, "heart_rate": 72 }
+                "vitals": { "hunger": { "current": 40, "max": 100 }, "heart_rate": 72,
+                            "health": { "current": 95, "max": 95.5 } }
             },
             "vehicle": { "state": { "quantum_travel": {
                 "state": "QUANTUM_TRAVEL_STATE_TRAVELING",
@@ -280,6 +298,10 @@ mod tests {
         assert_eq!(shown(&g, "ETA").as_deref(), Some("42 s"));
         assert_eq!(shown(&g, "Distance left").as_deref(), Some("1500 km"));
         assert_eq!(shown(&g, "Hunger").as_deref(), Some("40.0%"));
+        assert_eq!(
+            shown(&g, "Health (current / max)").as_deref(),
+            Some("95 / 95.5")
+        );
         assert_eq!(shown(&g, "Menu open").as_deref(), Some("No"));
         // Not sent: blank, never a made-up value.
         assert_eq!(shown(&g, "Server FPS"), None);

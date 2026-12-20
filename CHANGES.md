@@ -7,6 +7,9 @@ this fork, newest first, alongside the per-file notices.
 
 ## Unreleased
 
+- Game data panel: a "Health (current / max)" row with the two numbers the game sends for
+  health, to see how an injury caps it (a lower max, or current held below max). Shown on the
+  player's own screen only, like the rest of the panel; nothing new goes on the card.
 - Hardpoint cleanup, stages 2 and 3. `crates/fleet-proto` is now `crates/fleet-card`: only the
   card and consent modules are kept; hello, identity keys, invites, roles, unit structure,
   roll-ups, relay ship cards and wire messages are removed (Fleet Command's relay never used
